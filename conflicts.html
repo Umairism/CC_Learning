@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conflicts Visualizer — Compiler Construction</title>
+  <meta name="description" content="Shift/Reduce and Reduce/Reduce Conflicts Explained Visually.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* Custom styles for the conflict visualizer */
+    .conflict-panel {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      margin-top: 1.5rem;
+      position: relative;
+    }
+    
+    .state-box {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+
+    .input-box {
+      display: inline-block;
+      background: var(--surface-3);
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: bold;
+      margin-bottom: 1.5rem;
+    }
+
+    .input-highlight {
+      color: var(--primary);
+      text-shadow: 0 0 8px var(--primary-glow);
+    }
+
+    .action-set {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .action-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+      opacity: 0;
+      transform: translateX(-20px);
+      transition: all 0.4s var(--ease);
+    }
+    .action-item.visible {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .action-shift { color: var(--shift); border-color: rgba(34,197,94,0.3); background: rgba(34,197,94,0.05); }
+    .action-reduce { color: var(--reduce); border-color: rgba(249,115,22,0.3); background: rgba(249,115,22,0.05); }
+
+    .conflict-alert {
+      display: none;
+      margin-top: 1.5rem;
+      padding: 16px;
+      background: rgba(239,68,68,0.1);
+      border: 2px solid var(--conflict);
+      border-radius: var(--radius-sm);
+      color: var(--conflict);
+      font-weight: bold;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      animation: pulse-border 1.5s infinite;
+    }
+    .conflict-alert.visible { display: block; }
+
+    @keyframes pulse-border {
+      0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.4); }
+      70% { box-shadow: 0 0 0 10px rgba(239,68,68,0); }
+      100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+    }
+
+    .resolution-box {
+      display: none;
+      margin-top: 1.5rem;
+      padding: 16px;
+      background: var(--surface-3);
+      border: 1px solid var(--primary);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+    }
+    .resolution-box.visible { display: block; animation: fade-in-up 0.5s var(--ease); }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+    <a href="ambiguity.html" class="nav-link">13. Ambiguity</a>
+    <a href="conflicts.html" class="nav-link active">14. Conflicts</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+  <section class="page-hero">
+    <div class="page-badge">Parser Internals</div>
+    <h1>Shift/Reduce & Reduce/Reduce Conflicts Explained</h1>
+    <p>Make parsing conflicts visible instead of theoretical. Understand why LR parsing tables fail and how parser generators resolve them.</p>
+  </section>
+
+  <section class="section container">
+    <div class="why-banner" style="background: var(--surface-2); border-color: var(--conflict);">
+      <h3 style="color: var(--conflict);">What is a Conflict?</h3>
+      <p>A parsing conflict occurs when the parser generator <strong>cannot decide between two valid actions</strong> at a given state and input symbol.</p>
+      <ul style="margin-top: 0.5rem; margin-left: 1.5rem;">
+        <li><strong>Shift/Reduce:</strong> Shift is possible OR Reduce is possible.</li>
+        <li><strong>Reduce/Reduce:</strong> Two different reductions are possible.</li>
+      </ul>
+      <p style="margin-top: 0.5rem;">This ambiguity inside the parser table is a conflict.</p>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="section-header">
+      <span class="section-label">Most Important</span>
+      <h2>1. Shift/Reduce Conflict</h2>
+    </div>
+    
+    <div class="card-grid" style="grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+      <div class="card">
+        <h3>The Scenario</h3>
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">Consider this ambiguous grammar:</p>
+        <div class="grammar-box text-sm">
+          E → E + E<br>
+          E → id
+        </div>
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-top: 1rem; margin-bottom: 0.5rem;">For the input:</p>
+        <div style="padding: 8px 12px; background: var(--code-bg); border-radius: var(--radius-sm); font-family: 'JetBrains Mono', monospace; display: inline-block;">id + id</div>
+        
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-top: 1.5rem;">At some state, the parser sees <code>E + E</code> and the next token is <code>+</code>. It must decide:</p>
+        <ul style="margin-left: 1.5rem; font-size: 0.9rem; color: var(--text);">
+          <li><strong>Shift</strong> the <code>+</code> onto the stack?</li>
+          <li><strong>Reduce</strong> <code>E + E</code> to <code>E</code>?</li>
+        </ul>
+      </div>
+
+      <div class="card" style="border-color: var(--conflict-border); background: var(--conflict-bg);">
+        <h3 style="color: var(--conflict);">Why it happens</h3>
+        <p style="font-size: 0.9rem; color: var(--text);">Because the grammar does not define precedence.</p>
+        <ul style="margin-left: 1.5rem; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">
+          <li>Should <code>id + id</code> be grouped immediately? (Reduce)</li>
+          <li>Or wait for more input? (Shift)</li>
+        </ul>
+        <div class="info-box warn">
+          This is missing precedence information. The parser is stuck because both actions are mathematically valid under the given grammar rules.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="section-header">
+      <span class="section-label">Structural Ambiguity</span>
+      <h2>2. Reduce/Reduce Conflict</h2>
+    </div>
+    
+    <div class="card-grid" style="grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+      <div class="card">
+        <h3>The Scenario</h3>
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">Consider this grammar where two non-terminals derive the same string:</p>
+        <div class="grammar-box text-sm">
+          S → A | B<br>
+          A → id<br>
+          B → id
+        </div>
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-top: 1rem; margin-bottom: 0.5rem;">For the input:</p>
+        <div style="padding: 8px 12px; background: var(--code-bg); border-radius: var(--radius-sm); font-family: 'JetBrains Mono', monospace; display: inline-block;">id</div>
+        
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-top: 1.5rem;">The parser reaches a state with <code>id •</code> and must reduce. But which rule produced it?</p>
+      </div>
+
+      <div class="card" style="border-color: var(--conflict-border); background: var(--conflict-bg);">
+        <h3 style="color: var(--conflict);">Why it happens</h3>
+        <p style="font-size: 0.9rem; color: var(--text);">Because the grammar allows structural ambiguity.</p>
+        <div class="info-box warn" style="margin-bottom: 1rem;">
+          <strong>Same string → Multiple non-terminal derivations.</strong>
+        </div>
+        <p style="font-size: 0.9rem; color: var(--text-muted);">The parser cannot decide whether to reduce using <code>A → id</code> or <code>B → id</code> because both perfectly match the stack.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="section-header text-center">
+      <span class="section-label">Interactive</span>
+      <h2>3. Interactive Visual System</h2>
+      <p style="margin: 0 auto; max-width: 600px;">Step through how conflicts arise in a state and how different parsers (LR0, SLR, CLR) handle them.</p>
+    </div>
+
+    <!-- Interactive Visualizer -->
+    <div class="conflict-panel">
+      <div id="vis-controls" style="margin-bottom: 1.5rem;"></div>
+      
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+        <div>
+          <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.5rem; letter-spacing: 0.05em;">Step 1: Current State</div>
+          <div class="state-box" id="vis-state">
+            [ Waiting to start... ]
+          </div>
+          
+          <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.5rem; letter-spacing: 0.05em;">Step 2: Next Input Symbol</div>
+          <div class="input-box" id="vis-input">
+            _
+          </div>
+        </div>
+        
+        <div>
+          <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.5rem; letter-spacing: 0.05em;">Step 3: Action Set</div>
+          <div class="action-set" id="vis-actions">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Step 4 -->
+          <div class="conflict-alert" id="vis-alert">
+            ⚠ SHIFT / REDUCE CONFLICT
+          </div>
+
+          <!-- Step 5 -->
+          <div class="resolution-box" id="vis-resolution">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="section-header">
+      <h2>4. How Parsers Fix Conflicts</h2>
+    </div>
+    
+    <div class="card-grid" style="grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+      <div class="card">
+        <h4 style="color: var(--text); margin-bottom: 0.5rem;">LR(0)</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Has no lookahead. It blindly allows shifts and reduces simultaneously, causing <strong>many</strong> conflicts.</p>
+      </div>
+      <div class="card" style="border-left: 3px solid var(--primary);">
+        <h4 style="color: var(--text); margin-bottom: 0.5rem;">SLR</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Adds <strong>FOLLOW sets</strong> to restrict reductions. Only reduce <code>A → id</code> if lookahead ∈ FOLLOW(A). Fixes many conflicts.</p>
+      </div>
+      <div class="card" style="border-left: 3px solid var(--shift);">
+        <h4 style="color: var(--text); margin-bottom: 0.5rem;">CLR</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Uses full LR(1) lookahead <strong>per item</strong> (e.g., <code>[A → id •, '+']</code>). Each reduction is context-aware. <strong>Almost no conflicts.</strong></p>
+      </div>
+      <div class="card" style="border-left: 3px solid var(--reduce);">
+        <h4 style="color: var(--text); margin-bottom: 0.5rem;">LALR</h4>
+        <p style="font-size: 0.85rem; color: var(--text-muted);">Merges CLR states with the same LR(0) core. Keeps combined lookaheads. A practical compromise with <strong>very few conflicts</strong>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="info-box tip" style="justify-content: center; text-align: center; font-size: 1.1rem; padding: 32px; flex-direction: column;">
+      <strong style="color: var(--shift); display: block; margin-bottom: 12px; font-size: 1.3rem;">The Ultimate Key Insight</strong>
+      <p style="margin-bottom: 12px; font-weight: normal;">A conflict is not randomness. It is <strong>two mathematically valid derivations competing for control</strong>.</p>
+      <p style="color: var(--text-muted); font-size: 0.95rem;">Parsing is not guessing. It is <strong>rule enforcement under constraints</strong>.<br>The entire LR family exists to reduce that uncertainty step by step.</p>
+    </div>
+  </section>
+
+  <!-- Page Navigation -->
+  <div class="page-nav container">
+    <a href="ambiguity.html" class="page-nav-btn">
+      <div class="pnb-icon">◀</div>
+      <div style="text-align: right;">
+        <div class="pnb-dir">Prev</div>
+        <div class="pnb-title">Ambiguity</div>
+      </div>
+    </a>
+    <a href="index.html" class="page-nav-btn">
+      <div>
+        <div class="pnb-dir">Home</div>
+        <div class="pnb-title">Intro</div>
+      </div>
+      <div class="pnb-icon">▶</div>
+    </a>
+  </div>
+</div>
+
+<script src="js/utils.js"></script>
+<script>
+  'use strict';
+
+  // Interactive Visualizer Logic
+  const ctrlDiv = document.getElementById('vis-controls');
+  const elState = document.getElementById('vis-state');
+  const elInput = document.getElementById('vis-input');
+  const elActions = document.getElementById('vis-actions');
+  const elAlert = document.getElementById('vis-alert');
+  const elRes = document.getElementById('vis-resolution');
+
+  ctrlDiv.innerHTML = buildControlsHTML('vis-');
+
+  const visSteps = [
+    {
+      state: "Waiting to start...",
+      input: "_",
+      actions: [],
+      conflict: false,
+      resText: ""
+    },
+    {
+      state: "State I<sub>n</sub>:<br><br>E → E <span class='dot'>•</span> + E<br>E → E + E <span class='dot'>•</span>",
+      input: "+",
+      inputClass: "input-highlight",
+      actions: [],
+      conflict: false,
+      resText: ""
+    },
+    {
+      state: "State I<sub>n</sub>:<br><br>E → E <span class='dot'>•</span> <span class='input-highlight'>+</span> E<br>E → E + E <span class='dot'>•</span>",
+      input: "+",
+      inputClass: "input-highlight",
+      actions: [
+        { type: 'shift', text: "SHIFT '+' → possible" },
+        { type: 'reduce', text: "REDUCE E → E + E → possible" }
+      ],
+      conflict: false,
+      resText: ""
+    },
+    {
+      state: "State I<sub>n</sub>:<br><br>E → E <span class='dot'>•</span> <span class='input-highlight'>+</span> E<br>E → E + E <span class='dot'>•</span>",
+      input: "+",
+      inputClass: "input-highlight",
+      actions: [
+        { type: 'shift', text: "SHIFT '+' ❌" },
+        { type: 'reduce', text: "REDUCE E → E + E ❌" }
+      ],
+      conflict: true,
+      alertText: "⚠ SHIFT / REDUCE CONFLICT",
+      resText: ""
+    },
+    {
+      state: "State I<sub>n</sub>:<br><br>E → E <span class='dot'>•</span> <span class='input-highlight'>+</span> E<br>E → E + E <span class='dot'>•</span>",
+      input: "+",
+      inputClass: "input-highlight",
+      actions: [
+        { type: 'shift', text: "SHIFT '+' ✔" },
+        { type: 'reduce', text: "REDUCE E → E + E ❌ (blocked by lookahead)" }
+      ],
+      conflict: false,
+      resText: "<strong>Resolution (CLR):</strong> Lookahead filter applied. The exact LR(1) item is <code>[E → E + E •, '$']</code>. Since the next token is <code>+</code>, the parser chooses to SHIFT."
+    }
+  ];
+
+  const anim = new StepAnimator(visSteps, (step) => {
+    // 1. State
+    elState.innerHTML = step.state;
+    
+    // 2. Input
+    elInput.textContent = step.input;
+    elInput.className = "input-box " + (step.inputClass || "");
+
+    // 3. Actions
+    elActions.innerHTML = "";
+    step.actions.forEach((act, idx) => {
+      const div = document.createElement('div');
+      div.className = `action-item action-${act.type}`;
+      div.innerHTML = `<strong>${act.type.toUpperCase()}</strong> <span>${act.text}</span>`;
+      elActions.appendChild(div);
+      
+      // Trigger animation
+      setTimeout(() => div.classList.add('visible'), 50 * idx);
+    });
+
+    // 4. Conflict Highlight
+    if (step.conflict) {
+      elAlert.textContent = step.alertText;
+      elAlert.classList.add('visible');
+      elState.style.borderColor = "var(--conflict)";
+      elState.style.boxShadow = "0 0 8px rgba(239,68,68,0.2)";
+    } else {
+      elAlert.classList.remove('visible');
+      elState.style.borderColor = "var(--border)";
+      elState.style.boxShadow = "none";
+    }
+
+    // 5. Resolution
+    if (step.resText) {
+      elRes.innerHTML = step.resText;
+      elRes.classList.add('visible');
+    } else {
+      elRes.classList.remove('visible');
+    }
+  });
+
+  anim.attachControls({
+    prevBtn: document.getElementById('vis-prev'),
+    nextBtn: document.getElementById('vis-next'),
+    resetBtn: document.getElementById('vis-reset'),
+    playBtn: document.getElementById('vis-play'),
+    counter: document.getElementById('vis-counter'),
+    speedSelect: document.getElementById('vis-speed')
+  });
+
+</script>
+</body>
+</html>
