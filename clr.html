@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CLR — Canonical LR(1) Parsing — Compiler Construction</title>
+  <meta name="description" content="Learn Canonical LR(1) parsing: LR(1) items with exact lookaheads, closure computation, full CLR collection, parse table construction and simulation.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Why-banner: CLR ── */
+    .why-banner.clr {
+      background: linear-gradient(135deg, rgba(168,85,247,0.18) 0%, rgba(59,130,246,0.12) 100%);
+      border: 1px solid rgba(168,85,247,0.35);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      margin: 32px auto;
+      max-width: 900px;
+    }
+    .why-banner.clr .why-title {
+      font-size: 1.4rem; font-weight: 800;
+      color: #a855f7; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .why-banner.clr .why-row {
+      display: flex; gap: 12px; margin-bottom: 10px; align-items: flex-start;
+    }
+    .why-banner.clr .why-label {
+      font-weight: 700; min-width: 80px; color: var(--text-muted);
+      font-size: 0.82rem; padding-top: 2px; text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .why-banner.clr .why-text { color: var(--text); font-size: 0.95rem; }
+    .why-banner.clr .why-formula {
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(168,85,247,0.15);
+      border: 1px solid rgba(168,85,247,0.3);
+      border-radius: 6px; padding: 4px 10px;
+      font-size: 0.88rem; color: #c084fc;
+      display: inline-block; margin: 4px 0;
+    }
+
+    /* ── LR(1) Item display ── */
+    .lr1-item-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .lr1-item-card .item-main {
+      font-size: 1.1rem; color: var(--text);
+      margin-bottom: 14px; font-weight: 600;
+    }
+    .lr1-item-card .item-detail-row {
+      display: flex; gap: 8px; align-items: center;
+      font-size: 0.85rem; margin-bottom: 6px;
+      color: var(--text-muted);
+    }
+    .lr1-item-card .item-detail-label {
+      color: var(--text-dim); min-width: 130px;
+    }
+    .la-badge {
+      background: var(--lookahead-bg);
+      border: 1px solid var(--lookahead-border);
+      color: var(--lookahead);
+      border-radius: 4px; padding: 2px 8px;
+      font-size: 0.82rem; font-weight: 700;
+    }
+    .dot-badge {
+      background: rgba(34,197,94,0.15);
+      border: 1px solid rgba(34,197,94,0.3);
+      color: #22c55e;
+      border-radius: 4px; padding: 2px 8px;
+      font-size: 0.82rem; font-weight: 700;
+    }
+
+    /* ── Closure Step display ── */
+    .closure-step-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      min-height: 320px;
+    }
+    .closure-step-title {
+      font-size: 0.8rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--primary); margin-bottom: 14px;
+    }
+    .closure-item-line {
+      display: flex; gap: 12px; align-items: center;
+      padding: 7px 12px; border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.88rem;
+      margin-bottom: 4px; transition: background 0.3s;
+    }
+    .closure-item-line.new-item { background: rgba(34,197,94,0.12); border: 1px solid rgba(34,197,94,0.2); }
+    .closure-item-line.kernel-item { background: rgba(108,99,255,0.12); border: 1px solid rgba(108,99,255,0.2); }
+    .closure-item-line .ci-la { color: var(--lookahead); font-weight: 700; }
+    .closure-reason {
+      background: rgba(249,115,22,0.08); border: 1px solid rgba(249,115,22,0.2);
+      border-radius: 6px; padding: 10px 14px;
+      font-size: 0.83rem; color: #fdba74; margin-top: 12px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Conflict comparison ── */
+    .conflict-compare {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px;
+    }
+    .conflict-box {
+      border-radius: var(--radius); padding: 18px 20px;
+    }
+    .conflict-box.conflict-bad {
+      background: var(--conflict-bg); border: 2px solid var(--conflict-border);
+    }
+    .conflict-box.conflict-good {
+      background: var(--shift-bg); border: 2px solid var(--shift-border);
+    }
+    .conflict-box-label {
+      font-weight: 800; font-size: 0.9rem; margin-bottom: 10px;
+    }
+    .conflict-bad .conflict-box-label { color: var(--conflict); }
+    .conflict-good .conflict-box-label { color: var(--shift); }
+    .conflict-box .item-list {
+      font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;
+      color: var(--text); margin-bottom: 10px;
+    }
+    .conflict-box .verdict {
+      font-size: 0.85rem; font-weight: 600; border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 8px; margin-top: 8px;
+    }
+
+    /* ── State cards ── */
+    .state-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .state-card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 18px; cursor: pointer;
+      background: var(--surface-3); border-bottom: 1px solid var(--border);
+      transition: background 0.2s;
+    }
+    .state-card-header:hover { background: rgba(108,99,255,0.1); }
+    .state-card-id {
+      font-weight: 800; font-size: 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--primary);
+    }
+    .state-card-summary { font-size: 0.82rem; color: var(--text-dim); }
+    .state-card-chevron { color: var(--text-dim); transition: transform 0.2s; }
+    .state-card.open .state-card-chevron { transform: rotate(180deg); }
+    .state-card-body { padding: 16px 18px; display: none; }
+    .state-card.open .state-card-body { display: block; }
+    .state-item-line {
+      font-family: 'JetBrains Mono', monospace; font-size: 0.85rem;
+      padding: 5px 10px; border-radius: 5px; margin-bottom: 3px;
+      color: var(--text);
+    }
+    .state-item-line.complete { background: rgba(249,115,22,0.1); color: #fdba74; }
+    .state-trans { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+    .state-trans-row { display: flex; gap: 8px; font-size: 0.82rem; margin-bottom: 4px; }
+    .state-trans-sym { font-family: monospace; font-weight: 700; }
+    .state-trans-sym.t { color: var(--shift); }
+    .state-trans-sym.nt { color: var(--goto); }
+    .state-trans-arrow { color: var(--text-dim); }
+
+    /* ── CLR Table ── */
+    .clr-table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+    .clr-table { border-collapse: collapse; width: 100%; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .clr-table th {
+      background: var(--surface-3); padding: 10px 12px;
+      text-align: center; border: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--text-muted); font-weight: 700;
+    }
+    .clr-table td { padding: 9px 12px; text-align: center; border: 1px solid var(--border); }
+    .clr-table tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+    .clr-table td.cs { background: var(--shift-bg); color: var(--shift); font-weight: 700; }
+    .clr-table td.cr { background: var(--reduce-bg); color: var(--reduce); font-weight: 700; }
+    .clr-table td.cg { background: var(--goto-bg); color: var(--goto); font-weight: 700; }
+    .clr-table td.ca { background: var(--accept-bg); color: var(--accept); font-weight: 700; }
+    .clr-table td.cf { background: var(--conflict-bg); color: var(--conflict); font-weight: 700; }
+    .clr-table td.ce { color: var(--text-dim); }
+    .clr-table .state-col { color: var(--primary); font-weight: 800; background: var(--surface-3); }
+    .clr-table .section-header th {
+      background: var(--surface-2); font-size: 0.72rem;
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+
+    /* ── Simulation ── */
+    .sim-wrap { overflow-x: auto; }
+    .sim-parse-table {
+      width: 100%; border-collapse: collapse;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.84rem;
+    }
+    .sim-parse-table th {
+      background: var(--surface-3); padding: 10px 14px;
+      text-align: left; border: 1px solid var(--border);
+      font-size: 0.8rem; color: var(--text-muted);
+    }
+    .sim-parse-table td { padding: 9px 14px; border: 1px solid var(--border); vertical-align: top; }
+    .sim-parse-table .sim-row { transition: background 0.2s; }
+    .sim-parse-table .active-row { background: rgba(108,99,255,0.15); border-left: 3px solid var(--primary); }
+    .sim-parse-table .past-row { opacity: 0.5; }
+    .action-shift { color: var(--shift); font-weight: 700; }
+    .action-reduce { color: var(--reduce); font-weight: 700; }
+    .action-accept { color: var(--accept); font-weight: 700; }
+    .action-error { color: var(--conflict); font-weight: 700; }
+
+    /* ── Advantages cards ── */
+    .adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .adv-card {
+      border-radius: var(--radius); padding: 20px 22px;
+    }
+    .adv-card.pro {
+      background: var(--shift-bg); border: 1px solid var(--shift-border);
+    }
+    .adv-card.con {
+      background: var(--conflict-bg); border: 1px solid var(--conflict-border);
+    }
+    .adv-card h4 { margin-bottom: 12px; font-size: 1rem; }
+    .adv-card.pro h4 { color: var(--shift); }
+    .adv-card.con h4 { color: var(--conflict); }
+    .adv-card ul { padding-left: 18px; }
+    .adv-card li { color: var(--text-muted); margin-bottom: 6px; font-size: 0.9rem; }
+
+    /* ── DFA container ── */
+    .dfa-section-wrap {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); overflow: hidden; min-height: 400px;
+    }
+    .dfa-fallback {
+      padding: 32px; text-align: center; color: var(--text-muted);
+    }
+
+    /* ── page nav ── */
+    .page-nav { display: flex; justify-content: space-between; align-items: center; padding: 40px 0 60px; gap: 16px; }
+    .page-nav-btn {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface-2); border: 1px solid var(--border-2);
+      border-radius: var(--radius); padding: 14px 22px;
+      color: var(--text); text-decoration: none; font-weight: 600;
+      font-size: 0.95rem; transition: all 0.2s;
+    }
+    .page-nav-btn:hover {
+      background: var(--primary-dim); border-color: var(--primary);
+      color: var(--primary); text-decoration: none;
+    }
+    .page-nav-btn .nav-direction {
+      font-size: 0.75rem; font-weight: 500; color: var(--text-dim); display: block;
+    }
+    .page-nav-btn .nav-title { display: block; }
+
+    /* responsive */
+    @media (max-width: 700px) {
+      .conflict-compare { grid-template-columns: 1fr; }
+      .adv-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     NAVBAR
+════════════════════════════════════════════════════════════ -->
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link active">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════
+     PAGE WRAPPER
+════════════════════════════════════════════════════════════ -->
+<div class="page-wrapper">
+
+  <!-- HERO -->
+  <div class="page-hero">
+    <span class="page-badge" style="background:rgba(168,85,247,0.18);border-color:rgba(168,85,247,0.4);color:#a855f7;">
+      Chapter 9
+    </span>
+    <h1>CLR — Canonical <span style="color:#a855f7;">LR(1)</span> Parsing</h1>
+    <p style="max-width:650px;margin:16px auto 0;font-size:1.05rem;color:var(--text-muted);">
+      The most powerful practical LR parser. Each item carries an <strong style="color:#a855f7;">exact lookahead</strong>,
+      eliminating false conflicts that trouble SLR — at the cost of more states.
+    </p>
+  </div>
+
+  <div class="container-wide">
+
+    <!-- ─── WHY-BANNER ─── -->
+    <div class="why-banner clr">
+      <div class="why-title">🔬 CLR — Canonical LR(1): The Full Solution</div>
+      <div class="why-row">
+        <span class="why-label">Problem</span>
+        <span class="why-text">SLR uses global FOLLOW sets — too imprecise, still has conflicts even on unambiguous grammars.</span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Fix</span>
+        <span class="why-text">Embed <strong>exact lookaheads</strong> inside each LR item:
+          <span class="why-formula">[A → α•β, a]</span>
+          means reduce only when next symbol is exactly <code>a</code>.
+        </span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Cost</span>
+        <span class="why-text">Many more states than SLR — for large grammars, CLR can have 2–10× more states. This is called <strong>state explosion</strong>.</span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Fixed by</span>
+        <span class="why-text">LALR (next page) — merges compatible CLR states that share the same LR(0) core, recovering SLR's state count while keeping most of CLR's power.</span>
+      </div>
+    </div>
+
+    <!-- ─── SECTION 1: LR(1) Item Structure ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 1</span>
+        <h2>LR(1) Item Structure</h2>
+        <p>An LR(1) item has three components: a production, a dot position, and a <strong style="color:#a855f7;">lookahead terminal</strong>.</p>
+      </div>
+
+      <div class="grammar-box" style="margin-bottom:24px;">
+        <span style="color:var(--text-muted);font-size:0.85rem;display:block;margin-bottom:8px;">Format: [Production, Dot, Lookahead]</span>
+        <div style="font-size:1.05rem;margin-bottom:4px;">
+          [<span class="nt">S</span> <span class="arrow">→</span> <span class="nt">L</span> <span class="dot">•</span><span class="t">=</span><span class="nt">R</span>, <span class="la">$</span>]
+        </div>
+        <div style="font-size:0.9rem;color:var(--text-muted);margin-top:8px;padding-left:4px;">
+          Production: S → L=R &nbsp;|&nbsp; Dot after L (position 1) &nbsp;|&nbsp; Lookahead: $ (reduce only when next is $)
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:28px;">
+        <div class="lr1-item-card">
+          <div class="item-main">[<span style="color:#a855f7;">C</span> → <span style="color:#22c55e;">•</span>cC, <span style="color:#a855f7;">c</span>]</div>
+          <div class="item-detail-row"><span class="item-detail-label">Production:</span> <span>C → cC</span></div>
+          <div class="item-detail-row"><span class="item-detail-label">Dot position:</span> <span class="dot-badge">0 (before c)</span></div>
+          <div class="item-detail-row"><span class="item-detail-label">Lookahead:</span> <span class="la-badge">c</span></div>
+          <div style="margin-top:12px;font-size:0.82rem;color:var(--text-dim);">When C→cC completes, next symbol will be 'c'</div>
+        </div>
+        <div class="lr1-item-card">
+          <div class="item-main">[<span style="color:#a855f7;">C</span> → <span style="color:#22c55e;">•</span>cC, <span style="color:#a855f7;">$</span>]</div>
+          <div class="item-detail-row"><span class="item-detail-label">Production:</span> <span>C → cC</span></div>
+          <div class="item-detail-row"><span class="item-detail-label">Dot position:</span> <span class="dot-badge">0 (before c)</span></div>
+          <div class="item-detail-row"><span class="item-detail-label">Lookahead:</span> <span class="la-badge">$</span></div>
+          <div style="margin-top:12px;font-size:0.82rem;color:var(--text-dim);">Same production, but next will be '$' when complete</div>
+        </div>
+      </div>
+
+      <div class="info-box tip">
+        <strong>Key Insight:</strong> Two items with the <em>same production and dot position</em> but <em>different lookaheads</em>
+        are <strong>different LR(1) items</strong>. This is why CLR has more states than LR(0)/SLR — it distinguishes these situations,
+        allowing precise reduce decisions and eliminating false conflicts.
+      </div>
+
+      <div class="info-box" style="margin-top:16px;">
+        <strong>Grammar We'll Use:</strong>
+        The classic SLR conflict grammar:
+        <span class="grammar-box" style="display:inline-block;margin:8px 0 0;">
+          S' → S &nbsp;|&nbsp; S → L=R &nbsp;|&nbsp; S → R &nbsp;|&nbsp; L → *R &nbsp;|&nbsp; L → id &nbsp;|&nbsp; R → L
+        </span>
+        This grammar has a genuine SLR conflict in state I2 (both shift on '=' and reduce R→L).
+        CLR resolves it by tracking that the lookahead for R→L is only {$}, not {=, $}.
+      </div>
+    </section>
+
+    <!-- ─── SECTION 2: LR(1) Closure Derivation ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 2</span>
+        <h2>LR(1) Closure with Lookahead Propagation</h2>
+        <p>
+          The closure rule for LR(1) extends an item set by propagating exact lookaheads
+          through the grammar rules — this is the critical difference from LR(0) closure.
+        </p>
+      </div>
+
+      <!-- The rule -->
+      <div class="grammar-box" style="margin-bottom:24px;">
+        <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:8px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;">LR(1) Closure Rule</div>
+        <div style="margin-bottom:8px;">If <span style="color:#a855f7;">[A → α•Bβ, a]</span> is in the set, and B → γ is a production,</div>
+        <div style="margin-bottom:8px;">then add <span style="color:#22c55e;">[B → •γ, b]</span> for each <strong>b ∈ FIRST(βa)</strong></div>
+        <div style="font-size:0.88rem;color:var(--text-muted);margin-top:8px;border-top:1px solid var(--border);padding-top:8px;">
+          The lookahead 'b' = FIRST(β followed by a) — this binds the future context to the current item's context.
+          When β is empty, FIRST(βa) = {a}, so the lookahead propagates directly.
+        </div>
+      </div>
+
+      <!-- Animated closure steps for I0 -->
+      <div style="margin-bottom:16px;">
+        <h4 style="margin-bottom:8px;">Interactive: Computing I0 Closure Step by Step</h4>
+        <p style="color:var(--text-muted);font-size:0.9rem;">Starting from: <code>[S' → •S, $]</code> — press Next to follow each closure step.</p>
+      </div>
+      <div id="closureControls"></div>
+      <div class="closure-step-box" id="closureBox" style="margin-top:12px;">
+        <div class="closure-step-title" id="closureStepTitle">Step 1 / 6</div>
+        <div id="closureItems"></div>
+        <div id="closureReason" class="closure-reason" style="display:none;"></div>
+      </div>
+
+      <!-- Final I0 items -->
+      <div style="margin-top:24px;">
+        <h4 style="margin-bottom:12px;">Final I0 — Complete Item Set</h4>
+        <div class="grammar-box" id="finalI0">
+          <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:10px;font-weight:700;">I0 (8 items — includes both '=' and '$' lookaheads for L)</div>
+          <!-- populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 3: LR(1) Goto & The Key Insight ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 3</span>
+        <h2>LR(1) Goto and The Key Insight</h2>
+        <p>Computing Goto(I0, L) reveals why CLR resolves the SLR conflict: the lookahead {$} on R→L• excludes '='.</p>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:28px;" id="gotoGrid">
+        <div>
+          <h4 style="margin-bottom:12px;color:var(--text-muted);">Goto(I0, L) — Construction</h4>
+          <div class="grammar-box">
+            <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">Collect items with dot before L, advance dot:</div>
+            <div style="font-family:monospace;font-size:0.88rem;margin-bottom:4px;">
+              [S→•L=R, $] &nbsp;→&nbsp; <span style="color:#22c55e;">[S→L•=R, $]</span>
+            </div>
+            <div style="font-family:monospace;font-size:0.88rem;margin-bottom:12px;">
+              [R→•L, $] &nbsp;→&nbsp; <span style="color:#22c55e;">[R→L•, $]</span>
+            </div>
+            <div style="font-size:0.82rem;color:var(--text-muted);">
+              Close result: dot before '=' (terminal) → no new items.<br>
+              Dot at end in R→L• → reduce item (lookahead = $).
+            </div>
+          </div>
+        </div>
+        <div>
+          <h4 style="margin-bottom:12px;color:var(--text-muted);">I2 (CLR) — Result</h4>
+          <div class="item-set">
+            <div class="item-set-header">I2 — CLR State</div>
+            <div class="item-row">
+              [<span class="nt">S</span> <span class="arrow">→</span> <span class="nt">L</span><span class="dot">•</span><span class="t">=</span><span class="nt">R</span>, <span class="la">$</span>]
+            </div>
+            <div class="item-row highlight">
+              [<span class="nt">R</span> <span class="arrow">→</span> <span class="nt">L</span><span class="dot">•</span>, <span class="la">$</span>]
+              <span style="font-size:0.75rem;color:#fdba74;margin-left:8px;">← reduce only on $</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- THE KEY INSIGHT CALLOUT -->
+      <div class="info-box warn" style="margin-bottom:16px;">
+        <strong>🔑 The Key Insight: Why CLR Beats SLR Here</strong>
+      </div>
+
+      <div class="conflict-compare">
+        <div class="conflict-box conflict-bad">
+          <div class="conflict-box-label">⚠ SLR — I2 (CONFLICT)</div>
+          <div class="item-list">
+            S → L•=R<br>
+            R → L•
+          </div>
+          <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">
+            FOLLOW(R) = {=, $}  ← both included!
+          </div>
+          <div style="font-size:0.82rem;margin-bottom:8px;">On token <strong style="color:#ef4444;">'='</strong>:</div>
+          <div style="font-size:0.82rem;">• Shift → go to next state (for S→L=R)</div>
+          <div style="font-size:0.82rem;">• Reduce → R→L (because = ∈ FOLLOW(R))</div>
+          <div class="verdict" style="color:var(--conflict);">SHIFT/REDUCE CONFLICT ✗</div>
+        </div>
+        <div class="conflict-box conflict-good">
+          <div class="conflict-box-label">✓ CLR — I2 (NO CONFLICT)</div>
+          <div class="item-list">
+            [S → L•=R, $]<br>
+            [R → L•,  $]
+          </div>
+          <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">
+            Lookahead of R→L• = {$} ← exact, not FOLLOW!
+          </div>
+          <div style="font-size:0.82rem;margin-bottom:8px;">On token <strong style="color:#22c55e;">'='</strong>:</div>
+          <div style="font-size:0.82rem;">• Only Shift (for S→L=R) — no conflict</div>
+          <div style="font-size:0.82rem;">On token <strong style="color:#f97316;">'$'</strong>: Only Reduce R→L</div>
+          <div class="verdict" style="color:var(--shift);">FULLY RESOLVED ✓</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 4: Full LR(1) Canonical Collection ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 4</span>
+        <h2>Full LR(1) Canonical Collection</h2>
+        <p>All states computed by the engine. Click any state card to expand its items and transitions.</p>
+      </div>
+      <div id="clrStatesContainer">
+        <div style="color:var(--text-dim);padding:20px;">Computing states…</div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 5: Interactive DFA ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 5</span>
+        <h2>LR(1) Automaton — Interactive DFA</h2>
+        <p>Nodes represent LR(1) states; edges are labeled by grammar symbols. Hover a node to see its items.</p>
+      </div>
+      <div class="dfa-section-wrap">
+        <div class="dfa-container" id="clrDfaContainer" style="min-height:420px;">
+          <div class="dfa-fallback">Loading DFA visualization…</div>
+        </div>
+        <div class="dfa-tooltip" id="clrDfaTooltip" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 6: CLR Table ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 6</span>
+        <h2>CLR Parse Table</h2>
+        <p>
+          Built from the LR(1) collection. Each reduce entry uses the item's <strong style="color:#a855f7;">exact lookahead</strong>
+          rather than the full FOLLOW set — this prevents false conflicts.
+        </p>
+      </div>
+
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+        <span class="tag-shift">Shift (s#)</span>
+        <span class="tag-reduce">Reduce (r#)</span>
+        <span class="tag-goto">Goto (#)</span>
+        <span class="tag-primary">Accept</span>
+        <span style="background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);border-radius:4px;padding:2px 8px;font-size:0.78rem;font-weight:700;">Conflict</span>
+      </div>
+
+      <!-- Productions key -->
+      <div class="grammar-box" style="margin-bottom:20px;" id="clrProdsKey">
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">Productions (for reduce entries):</div>
+      </div>
+
+      <div class="clr-table-wrap" id="clrTableWrap">
+        <div style="padding:20px;color:var(--text-dim);">Building CLR table…</div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 7: Parsing Simulation ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 7</span>
+        <h2>Parsing Simulation</h2>
+        <p>
+          Simulating input <code style="color:#a855f7;">id = id $</code> with the CLR table.
+          Derivation: S → L=R → id=R → id=L → id=id
+        </p>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+        <span style="font-weight:700;color:var(--text-muted);">Input tokens:</span>
+        <span style="font-family:monospace;background:var(--surface-2);padding:4px 12px;border-radius:6px;color:#a855f7;font-weight:700;">
+          id &nbsp;= &nbsp;id &nbsp;$
+        </span>
+      </div>
+
+      <div id="simControls"></div>
+      <div class="sim-wrap">
+        <table class="sim-parse-table" style="margin-top:12px;">
+          <thead>
+            <tr>
+              <th>Stack (state)</th>
+              <th>Remaining Input</th>
+              <th>Action</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody id="simTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 8: Advantages and Costs ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 8</span>
+        <h2>CLR Advantages and Costs</h2>
+        <p>Understanding when to use CLR versus SLR or LALR.</p>
+      </div>
+
+      <div class="adv-grid">
+        <div class="adv-card pro">
+          <h4>✓ Advantages of CLR</h4>
+          <ul>
+            <li>Most powerful practical LR family member</li>
+            <li>Almost no conflicts on non-ambiguous grammars</li>
+            <li>Exact lookaheads prevent false conflicts that SLR has</li>
+            <li>Resolves all grammars that LALR resolves (+ more)</li>
+            <li>Mathematical ideal: if a grammar is LR(1), CLR handles it</li>
+          </ul>
+        </div>
+        <div class="adv-card con">
+          <h4>✗ Costs of CLR</h4>
+          <ul>
+            <li>State explosion: many more states than SLR</li>
+            <li>Larger memory footprint for parse tables</li>
+            <li>Parser generator time is longer</li>
+            <li>Rarely used alone — usually LALR is preferred</li>
+            <li>State count can be 2–10× more for large grammars</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grammar-box" style="margin-top:24px;" id="stateSummary">
+        <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">State Count Comparison (this grammar):</div>
+        <!-- filled by JS -->
+      </div>
+
+      <div class="info-box tip" style="margin-top:20px;">
+        <strong>Historical note:</strong> CLR was described by Donald Knuth in 1965 and proved that
+        every deterministic context-free language can be recognized by an LR(k) parser.
+        However, the state explosion problem led DeRemer (1969) to develop the practical LALR approach,
+        which is what yacc, bison, and most real parser generators use today.
+      </div>
+    </section>
+
+    <!-- ─── PAGE NAV ─── -->
+    <nav class="page-nav">
+      <a href="slr.html" class="page-nav-btn">
+        <span>←</span>
+        <span>
+          <span class="nav-direction">Previous</span>
+          <span class="nav-title">8. SLR Parsing</span>
+        </span>
+      </a>
+      <a href="lalr.html" class="page-nav-btn">
+        <span>
+          <span class="nav-direction">Next</span>
+          <span class="nav-title">10. LALR Parsing</span>
+        </span>
+        <span>→</span>
+      </a>
+    </nav>
+
+  </div><!-- /container-wide -->
+</div><!-- /page-wrapper -->
+
+<!-- ═══════════════════════════════════════════════════════════
+     SCRIPTS
+════════════════════════════════════════════════════════════ -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+'use strict';
+
+/* ──────────────────────────────────────────────
+   0. GRAMMAR & FIRST/FOLLOW
+────────────────────────────────────────────── */
+const grammar   = CFG.SLR_GRAMMAR;
+const firstData = CFG.computeFirst(grammar);
+const firstSets = firstData.sets;
+
+/* ──────────────────────────────────────────────
+   1. CLOSURE ANIMATION (Section 2)
+────────────────────────────────────────────── */
+const closureSteps = [
+  {
+    title: 'Step 1 — Kernel Item',
+    items: [
+      { text: "[S' → •S,  $]", type: 'kernel', reason: null }
+    ],
+    reason: null
+  },
+  {
+    title: 'Step 2 — Expand S',
+    items: [
+      { text: "[S' → •S,  $]", type: 'kernel' },
+      { text: "[S  → •L=R, $]", type: 'new' },
+      { text: "[S  → •R,  $]", type: 'new' }
+    ],
+    reason: "Dot before S; add S's productions. Lookahead = FIRST(ε · $) = {$}"
+  },
+  {
+    title: 'Step 3 — Expand L (from S→•L=R, $)',
+    items: [
+      { text: "[S' → •S,  $]", type: 'kernel' },
+      { text: "[S  → •L=R, $]", type: 'kernel' },
+      { text: "[S  → •R,  $]", type: 'kernel' },
+      { text: "[L  → •*R, =]", type: 'new' },
+      { text: "[L  → •id, =]", type: 'new' }
+    ],
+    reason: "From [S→•L=R, $]: dot before L; lookahead = FIRST(=R · $) = FIRST(=) = {=}"
+  },
+  {
+    title: 'Step 4 — Expand R (from S→•R, $)',
+    items: [
+      { text: "[S' → •S,  $]", type: 'kernel' },
+      { text: "[S  → •L=R, $]", type: 'kernel' },
+      { text: "[S  → •R,  $]", type: 'kernel' },
+      { text: "[L  → •*R, =]", type: 'kernel' },
+      { text: "[L  → •id, =]", type: 'kernel' },
+      { text: "[R  → •L,  $]", type: 'new' }
+    ],
+    reason: "From [S→•R, $]: dot before R; lookahead = FIRST(ε · $) = {$}. R→L is the only production."
+  },
+  {
+    title: 'Step 5 — Expand L (from R→•L, $)',
+    items: [
+      { text: "[S' → •S,  $]", type: 'kernel' },
+      { text: "[S  → •L=R, $]", type: 'kernel' },
+      { text: "[S  → •R,  $]", type: 'kernel' },
+      { text: "[L  → •*R, =]", type: 'kernel' },
+      { text: "[L  → •id, =]", type: 'kernel' },
+      { text: "[R  → •L,  $]", type: 'kernel' },
+      { text: "[L  → •*R, $]", type: 'new' },
+      { text: "[L  → •id, $]", type: 'new' }
+    ],
+    reason: "From [R→•L, $]: dot before L; lookahead = FIRST(ε · $) = {$}. Items [L→•*R,$] and [L→•id,$] are NEW (different lookahead from step 3!)"
+  },
+  {
+    title: 'Step 6 — Fixed Point: I0 Complete',
+    items: [
+      { text: "[S' → •S,  $]", type: 'kernel' },
+      { text: "[S  → •L=R, $]", type: 'kernel' },
+      { text: "[S  → •R,  $]", type: 'kernel' },
+      { text: "[L  → •*R, =]", type: 'kernel' },
+      { text: "[L  → •id, =]", type: 'kernel' },
+      { text: "[R  → •L,  $]", type: 'kernel' },
+      { text: "[L  → •*R, $]", type: 'kernel' },
+      { text: "[L  → •id, $]", type: 'kernel' }
+    ],
+    reason: "No new items can be added. All symbols after dots have been expanded with correct lookaheads. Closure is complete — 8 items in I0."
+  }
+];
+
+// Populate final I0 display
+(function renderFinalI0() {
+  const box = document.getElementById('finalI0');
+  const itemsText = [
+    "[S' → •S,  $]",
+    "[S  → •L=R, $]",
+    "[S  → •R,  $]",
+    "[L  → •*R, =]",
+    "[L  → •*R, $]",
+    "[L  → •id, =]",
+    "[L  → •id, $]",
+    "[R  → •L,  $]"
+  ];
+  const extra = document.createElement('div');
+  itemsText.forEach(txt => {
+    const div = document.createElement('div');
+    div.style.fontFamily = 'JetBrains Mono, monospace';
+    div.style.fontSize = '0.88rem';
+    div.style.padding = '3px 0';
+    div.style.color = 'var(--text)';
+    // highlight lookaheads
+    div.textContent = txt;
+    extra.appendChild(div);
+  });
+  box.appendChild(extra);
+})();
+
+// Render closure animation
+function renderClosureStep(step, idx, total) {
+  document.getElementById('closureStepTitle').textContent = step.title + ` (${idx+1}/${total})`;
+  const itemsEl = document.getElementById('closureItems');
+  itemsEl.innerHTML = '';
+  step.items.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'closure-item-line' + (item.type === 'new' ? ' new-item' : item.type === 'kernel' ? (idx === 0 ? ' kernel-item' : '') : '');
+    div.innerHTML = `
+      <span style="color:var(--text-dim);font-size:0.75rem;">${item.type === 'new' ? '+ NEW' : '     '}</span>
+      <span style="color:var(--text);">${escHtml(item.text)}</span>
+    `;
+    itemsEl.appendChild(div);
+  });
+  const reasonEl = document.getElementById('closureReason');
+  if (step.reason) {
+    reasonEl.style.display = 'block';
+    reasonEl.textContent = '⟹ ' + step.reason;
+  } else {
+    reasonEl.style.display = 'none';
+  }
+}
+
+const closureBoxEl = document.getElementById('closureControls');
+closureBoxEl.innerHTML = buildControlsHTML('cl');
+const clAnim = new StepAnimator(closureSteps, renderClosureStep);
+clAnim.attachControls({
+  prevBtn: document.getElementById('clprev'),
+  nextBtn: document.getElementById('clnext'),
+  resetBtn: document.getElementById('clreset'),
+  playBtn: document.getElementById('clplay'),
+  counter: document.getElementById('clcounter'),
+  speedSelect: document.getElementById('clspeed')
+});
+
+/* ──────────────────────────────────────────────
+   2. BUILD CLR COLLECTION (Section 4 & 5)
+────────────────────────────────────────────── */
+const { states: clrStates, transitions: clrTransitions } = LR.buildLR1Collection(grammar, firstSets);
+
+// Section 4: Render state cards
+function renderStateCards() {
+  const container = document.getElementById('clrStatesContainer');
+  container.innerHTML = '';
+
+  clrStates.forEach(state => {
+    const completeItems = state.items.filter(it => LR.isComplete(it));
+    const transitions = clrTransitions.filter(t => t.from === state.id);
+
+    const card = document.createElement('div');
+    card.className = 'state-card';
+    card.id = `clr-state-${state.id}`;
+
+    const summary = completeItems.length > 0
+      ? `${completeItems.length} reduce item(s)`
+      : `${state.items.length} items`;
+
+    card.innerHTML = `
+      <div class="state-card-header" onclick="toggleCard(${state.id})">
+        <div>
+          <span class="state-card-id">I${state.id}</span>
+          <span class="state-card-summary" style="margin-left:12px;">${state.items.length} item(s) · ${summary}</span>
+        </div>
+        <span class="state-card-chevron">▾</span>
+      </div>
+      <div class="state-card-body">
+        ${state.items.map(item => {
+          const rhs = [...item.prod.rhs];
+          rhs.splice(item.dot, 0, '•');
+          const complete = LR.isComplete(item);
+          return `<div class="state-item-line ${complete ? 'complete' : ''}">
+            [${escHtml(item.prod.lhs)} → ${escHtml(rhs.join(' '))}, <span style="color:#a855f7;">${escHtml(item.lookahead)}</span>]
+            ${complete ? '<span style="font-size:0.75rem;margin-left:8px;color:#fdba74;">← REDUCE</span>' : ''}
+          </div>`;
+        }).join('')}
+        ${transitions.length > 0 ? `
+        <div class="state-trans">
+          <div style="font-size:0.78rem;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Transitions</div>
+          ${transitions.map(t => {
+            const isTerm = grammar.terminals.has(t.symbol);
+            return `<div class="state-trans-row">
+              <span class="state-trans-sym ${isTerm ? 't' : 'nt'}">${escHtml(t.symbol)}</span>
+              <span class="state-trans-arrow">→</span>
+              <span style="color:${isTerm ? 'var(--shift)' : 'var(--goto)'};">I${t.to}</span>
+              <span style="font-size:0.78rem;color:var(--text-dim);">(${isTerm ? 'Shift' : 'Goto'})</span>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function toggleCard(id) {
+  const card = document.getElementById(`clr-state-${id}`);
+  if (card) card.classList.toggle('open');
+}
+
+renderStateCards();
+
+/* ──────────────────────────────────────────────
+   3. DFA VISUALIZATION (Section 5)
+────────────────────────────────────────────── */
+(function renderDFA() {
+  const container = document.getElementById('clrDfaContainer');
+  const tooltip   = document.getElementById('clrDfaTooltip');
+
+  if (typeof DFAVisualizer !== 'undefined') {
+    // Build node data for the DFA visualizer
+    const nodes = clrStates.map(s => ({
+      id: s.id,
+      label: `I${s.id}`,
+      items: s.items.map(item => {
+        const rhs = [...item.prod.rhs];
+        rhs.splice(item.dot, 0, '•');
+        return `[${item.prod.lhs} → ${rhs.join(' ')}, ${item.lookahead}]`;
+      }),
+      isAccept: s.items.some(it => it.prod.lhs === grammar.start && LR.isComplete(it))
+    }));
+    const edges = clrTransitions.map(t => ({
+      from: t.from,
+      to: t.to,
+      label: t.symbol,
+      type: grammar.terminals.has(t.symbol) ? 'shift' : 'goto'
+    }));
+    try {
+      const viz = new DFAVisualizer(container, nodes, edges, { tooltip, compact: clrStates.length > 8 });
+      viz.render();
+    } catch(e) {
+      renderDFAFallback(container);
+    }
+  } else {
+    renderDFAFallback(container);
+  }
+
+  function renderDFAFallback(el) {
+    el.innerHTML = `
+      <div class="dfa-fallback">
+        <div style="font-size:2rem;margin-bottom:12px;">🔄</div>
+        <div style="font-weight:700;margin-bottom:8px;color:var(--text);">LR(1) Automaton — ${clrStates.length} States</div>
+        <div style="font-size:0.9rem;">DFAVisualizer not available — see state cards above for full details.</div>
+        <div style="margin-top:16px;font-family:monospace;font-size:0.82rem;color:var(--text-muted);">
+          ${clrTransitions.slice(0,20).map(t => `I${t.from} —[${escHtml(t.symbol)}]→ I${t.to}`).join('<br>')}
+          ${clrTransitions.length > 20 ? `<br>… and ${clrTransitions.length - 20} more transitions` : ''}
+        </div>
+      </div>`;
+  }
+})();
+
+/* ──────────────────────────────────────────────
+   4. CLR TABLE (Section 6)
+────────────────────────────────────────────── */
+(function buildAndRenderCLRTable() {
+  const { action, goto, conflicts } = LR.buildCLRTable(clrStates, clrTransitions, grammar);
+
+  // Productions key
+  const prodsKeyEl = document.getElementById('clrProdsKey');
+  grammar.productions.forEach(p => {
+    const div = document.createElement('div');
+    div.style.fontFamily = 'JetBrains Mono, monospace';
+    div.style.fontSize = '0.82rem';
+    div.style.marginBottom = '3px';
+    div.innerHTML = `<span style="color:var(--reduce);font-weight:700;">r${p.id}</span> &nbsp; ${escHtml(p.lhs)} → ${escHtml(p.rhs.join(' '))}`;
+    prodsKeyEl.appendChild(div);
+  });
+
+  // Collect terminals and non-terminals for column headers
+  const terminals = [...grammar.terminals].filter(t => t !== '$');
+  terminals.push('$');
+  const nonTerminals = [...grammar.nonTerminals].filter(nt => nt !== grammar.start);
+
+  // Build table
+  const wrap = document.getElementById('clrTableWrap');
+  wrap.innerHTML = '';
+  const table = document.createElement('table');
+  table.className = 'clr-table';
+
+  // Head
+  const thead = document.createElement('thead');
+  const headerRow1 = document.createElement('tr');
+  headerRow1.className = 'section-header';
+  headerRow1.innerHTML = `<th rowspan="2">State</th>
+    <th colspan="${terminals.length}" style="color:var(--shift);">ACTION</th>
+    <th colspan="${nonTerminals.length}" style="color:var(--goto);">GOTO</th>`;
+  const headerRow2 = document.createElement('tr');
+  terminals.forEach(t => {
+    const th = document.createElement('th');
+    th.textContent = t;
+    headerRow2.appendChild(th);
+  });
+  nonTerminals.forEach(nt => {
+    const th = document.createElement('th');
+    th.textContent = nt;
+    headerRow2.appendChild(th);
+  });
+  thead.appendChild(headerRow1);
+  thead.appendChild(headerRow2);
+  table.appendChild(thead);
+
+  // Body
+  const tbody = document.createElement('tbody');
+  clrStates.forEach(state => {
+    const tr = document.createElement('tr');
+    const stateCell = document.createElement('td');
+    stateCell.className = 'state-col';
+    stateCell.textContent = state.id;
+    tr.appendChild(stateCell);
+
+    terminals.forEach(t => {
+      const td = document.createElement('td');
+      const entry = (action[state.id] || {})[t];
+      if (!entry) { td.className = 'ce'; td.textContent = '—'; }
+      else if (entry === 'acc') { td.className = 'ca'; td.textContent = 'acc'; }
+      else if (entry.startsWith('s')) { td.className = 'cs'; td.textContent = entry; }
+      else if (entry.startsWith('r')) { td.className = 'cr'; td.textContent = entry; }
+      else { td.className = 'cf'; td.textContent = entry; }
+      tr.appendChild(td);
+    });
+
+    nonTerminals.forEach(nt => {
+      const td = document.createElement('td');
+      const entry = (goto[state.id] || {})[nt];
+      if (entry !== undefined) { td.className = 'cg'; td.textContent = entry; }
+      else { td.className = 'ce'; td.textContent = '—'; }
+      tr.appendChild(td);
+    });
+
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+
+  if (conflicts.length > 0) {
+    const warn = document.createElement('div');
+    warn.className = 'info-box warn';
+    warn.style.marginTop = '16px';
+    warn.innerHTML = `<strong>⚠ ${conflicts.length} conflict(s) detected.</strong> This may indicate an ambiguous grammar or a grammar beyond CLR's power.`;
+    wrap.parentElement.appendChild(warn);
+  } else {
+    const ok = document.createElement('div');
+    ok.className = 'info-box tip';
+    ok.style.marginTop = '16px';
+    ok.innerHTML = '<strong>✓ No conflicts!</strong> The CLR table is complete and unambiguous. Every cell has at most one entry.';
+    wrap.parentElement.appendChild(ok);
+  }
+
+  // Store for simulation
+  window._clrTable = { action, goto };
+  window._clrConflicts = conflicts;
+})();
+
+/* ──────────────────────────────────────────────
+   5. PARSING SIMULATION (Section 7)
+────────────────────────────────────────────── */
+(function setupSimulation() {
+  const inputTokens = ['id', '=', 'id', '$'];
+
+  function runSim() {
+    if (!window._clrTable) return;
+    const steps = simulateParse(window._clrTable, inputTokens, grammar.productions, 'lr');
+
+    document.getElementById('simControls').innerHTML = buildControlsHTML('sim');
+    const tbody = document.getElementById('simTbody');
+
+    const simAnim = new StepAnimator(steps, (step, idx, total) => {
+      renderSimTable(tbody, steps, idx);
+    });
+    simAnim.attachControls({
+      prevBtn: document.getElementById('simprev'),
+      nextBtn: document.getElementById('simnext'),
+      resetBtn: document.getElementById('simreset'),
+      playBtn: document.getElementById('simplay'),
+      counter: document.getElementById('simcounter'),
+      speedSelect: document.getElementById('simspeed')
+    });
+  }
+
+  // Wait until table is built
+  if (window._clrTable) {
+    runSim();
+  } else {
+    setTimeout(runSim, 100);
+  }
+})();
+
+/* ──────────────────────────────────────────────
+   6. SECTION 8: State Count Summary
+────────────────────────────────────────────── */
+(function renderStateSummary() {
+  const el = document.getElementById('stateSummary');
+  const lrResult = LR.buildLR0Collection(CFG.SLR_GRAMMAR);
+  const lr0Count = lrResult.states.length;
+  const clrCount = clrStates.length;
+
+  el.innerHTML += `
+    <div style="display:flex;gap:32px;flex-wrap:wrap;margin-top:4px;">
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">LR(0) states: </span>
+        <span style="color:var(--goto);font-weight:700;">${lr0Count}</span>
+      </div>
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">SLR states: </span>
+        <span style="color:var(--goto);font-weight:700;">${lr0Count}</span>
+        <span style="color:var(--text-dim);font-size:0.8rem;"> (same LR(0) collection)</span>
+      </div>
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">CLR states: </span>
+        <span style="color:var(--lookahead);font-weight:700;">${clrCount}</span>
+      </div>
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">LALR states: </span>
+        <span style="color:var(--shift);font-weight:700;">≤ ${clrCount}</span>
+        <span style="color:var(--text-dim);font-size:0.8rem;"> (after merging same-core states)</span>
+      </div>
+    </div>
+  `;
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parser Comparison — Compiler Construction</title>
+  <meta name="description" content="Compare every parsing strategy: Recursive Descent, LL(1), LR(0), SLR, CLR, and LALR — understand grammar classes, conflicts, and real-world use.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Evolution Chain ── */
+    .evo-chain {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+      align-items: flex-start;
+      justify-content: center;
+      position: relative;
+      padding: 32px 0;
+    }
+    .evo-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+    .evo-row {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .evo-node {
+      border-radius: 14px;
+      padding: 20px 24px;
+      min-width: 180px;
+      text-align: center;
+      border: 2px solid;
+      position: relative;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      cursor: default;
+    }
+    .evo-node:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+    }
+    .evo-node .evo-title { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+    .evo-node .evo-solved { font-size: 0.75rem; margin-bottom: 4px; }
+    .evo-node .evo-problem { font-size: 0.72rem; opacity: 0.8; }
+
+    .evo-node.rd    { background: rgba(59,130,246,0.08);  border-color: rgba(59,130,246,0.4);  }
+    .evo-node.rd    .evo-title { color: #60a5fa; }
+    .evo-node.ll1   { background: rgba(59,130,246,0.15);  border-color: rgba(59,130,246,0.6);  }
+    .evo-node.ll1   .evo-title { color: #3b82f6; }
+    .evo-node.lr0   { background: rgba(239,68,68,0.1);    border-color: rgba(239,68,68,0.4);   }
+    .evo-node.lr0   .evo-title { color: #ef4444; }
+    .evo-node.slr   { background: rgba(234,179,8,0.1);    border-color: rgba(234,179,8,0.4);   }
+    .evo-node.slr   .evo-title { color: #eab308; }
+    .evo-node.clr   { background: rgba(34,197,94,0.1);    border-color: rgba(34,197,94,0.4);   }
+    .evo-node.clr   .evo-title { color: #22c55e; }
+    .evo-node.lalr  { background: rgba(16,185,129,0.15);  border-color: rgba(16,185,129,0.5);  }
+    .evo-node.lalr  .evo-title { color: #10b981; }
+
+    .evo-arrow-h {
+      display: flex; align-items: center;
+      width: 48px; flex-shrink: 0;
+    }
+    .evo-arrow-h::before {
+      content: '';
+      flex: 1; height: 2px;
+      background: linear-gradient(90deg, var(--border-2), var(--primary));
+    }
+    .evo-arrow-h::after {
+      content: '';
+      border-top: 6px solid transparent;
+      border-bottom: 6px solid transparent;
+      border-left: 9px solid var(--primary);
+    }
+    .evo-arrow-v {
+      width: 2px; height: 40px;
+      background: linear-gradient(180deg, var(--border-2), var(--primary));
+      position: relative; margin: 0 auto;
+    }
+    .evo-arrow-v::after {
+      content: '';
+      position: absolute; bottom: -1px; left: 50%;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 8px solid var(--primary);
+    }
+    .evo-label {
+      font-size: 0.7rem; font-weight: 600;
+      color: var(--primary); background: var(--primary-dim);
+      border-radius: 4px; padding: 2px 8px;
+      white-space: nowrap; margin-bottom: 6px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Grammar Venn ── */
+    .venn-container {
+      position: relative;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      height: 440px;
+    }
+    .venn-ring {
+      position: absolute;
+      border-radius: 50%;
+      border: 2px solid;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 12px;
+    }
+    .venn-label {
+      font-size: 0.78rem; font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      white-space: nowrap;
+    }
+    .venn-ring.cfg {
+      width: 640px; height: 400px;
+      top: 20px; left: 20px;
+      border-color: rgba(148,163,184,0.4);
+      background: rgba(148,163,184,0.04);
+    }
+    .venn-ring.cfg .venn-label { color: #94a3b8; }
+    .venn-ring.lr1 {
+      width: 480px; height: 320px;
+      top: 60px; left: 90px;
+      border-color: rgba(168,85,247,0.5);
+      background: rgba(168,85,247,0.05);
+    }
+    .venn-ring.lr1 .venn-label { color: #a855f7; }
+    .venn-ring.lalr1 {
+      width: 360px; height: 240px;
+      top: 100px; left: 140px;
+      border-color: rgba(59,130,246,0.5);
+      background: rgba(59,130,246,0.06);
+    }
+    .venn-ring.lalr1 .venn-label { color: #3b82f6; }
+    .venn-ring.slr1 {
+      width: 240px; height: 160px;
+      top: 140px; left: 190px;
+      border-color: rgba(234,179,8,0.5);
+      background: rgba(234,179,8,0.07);
+    }
+    .venn-ring.slr1 .venn-label { color: #eab308; }
+    .venn-ring.lr0i {
+      width: 140px; height: 90px;
+      top: 165px; left: 230px;
+      border-color: rgba(239,68,68,0.5);
+      background: rgba(239,68,68,0.08);
+    }
+    .venn-ring.lr0i .venn-label { color: #ef4444; font-size: 0.72rem; }
+    .venn-ll1-bubble {
+      position: absolute;
+      width: 160px; height: 160px;
+      top: 220px; right: 16px;
+      border-radius: 50%;
+      border: 2px dashed rgba(34,197,94,0.5);
+      background: rgba(34,197,94,0.06);
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 4px;
+    }
+    .venn-ll1-bubble .venn-label { color: #22c55e; text-align: center; }
+    .venn-ll1-note { font-size: 0.65rem; color: var(--text-dim); text-align: center; max-width: 120px; line-height: 1.4; }
+    .venn-overlap-note {
+      position: absolute; bottom: 10px; left: 90px;
+      font-size: 0.67rem; color: var(--text-dim);
+      font-style: italic;
+    }
+
+    /* ── Conflict columns ── */
+    .conflict-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 20px;
+    }
+    .conflict-card {
+      border-radius: var(--radius-lg);
+      border: 1px solid;
+      padding: 20px;
+    }
+    .conflict-card.lr0c  { border-color: var(--conflict-border); background: var(--conflict-bg); }
+    .conflict-card.slrc  { border-color: rgba(234,179,8,0.35);   background: rgba(234,179,8,0.07); }
+    .conflict-card.clrc  { border-color: var(--lookahead-border); background: var(--lookahead-bg); }
+    .conflict-card.lalrc { border-color: var(--goto-border);      background: var(--goto-bg); }
+
+    .conflict-card h4 { margin-bottom: 12px; font-size: 0.95rem; }
+    .conflict-card.lr0c  h4 { color: var(--conflict); }
+    .conflict-card.slrc  h4 { color: #eab308; }
+    .conflict-card.clrc  h4 { color: var(--lookahead); }
+    .conflict-card.lalrc h4 { color: var(--goto); }
+
+    .conflict-item {
+      display: flex; gap: 8px; align-items: flex-start;
+      font-size: 0.82rem; color: var(--text-muted);
+      margin-bottom: 10px; line-height: 1.5;
+    }
+    .conflict-item::before { content: '▸'; flex-shrink: 0; margin-top: 2px; }
+    .conflict-card.lr0c  .conflict-item::before { color: var(--conflict); }
+    .conflict-card.slrc  .conflict-item::before { color: #eab308; }
+    .conflict-card.clrc  .conflict-item::before { color: var(--lookahead); }
+    .conflict-card.lalrc .conflict-item::before { color: var(--goto); }
+
+    /* ── Real-world tool cards ── */
+    .tool-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .tool-card {
+      background: var(--surface);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .tool-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .tool-card .tool-name { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+    .tool-card .tool-parser { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 6px; font-size: 0.72rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; margin-bottom: 8px; }
+    .tool-card .tool-desc  { font-size: 0.8rem; color: var(--text-dim); line-height: 1.5; }
+
+    .tp-lalr  { background: var(--goto-bg);     color: var(--goto);     border: 1px solid var(--goto-border); }
+    .tp-rd    { background: var(--shift-bg);    color: var(--shift);    border: 1px solid var(--shift-border); }
+    .tp-peg   { background: var(--primary-dim); color: var(--primary);  border: 1px solid rgba(108,99,255,0.3); }
+    .tp-all   { background: var(--lookahead-bg);color: var(--lookahead);border: 1px solid var(--lookahead-border); }
+
+    /* ── Decision Tree ── */
+    .decision-tree {
+      position: relative;
+      padding: 16px 0;
+    }
+    .dt-node {
+      border-radius: var(--radius);
+      padding: 14px 20px;
+      margin-bottom: 0;
+      border: 2px solid;
+      position: relative;
+      transition: all 0.2s ease;
+    }
+    .dt-node.question { border-color: var(--goto-border); background: var(--goto-bg); }
+    .dt-node.answer   { border-color: var(--shift-border); background: var(--shift-bg); }
+
+    .dt-node .dt-q { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+    .dt-node .dt-yes { font-size: 0.78rem; color: var(--shift); margin-top: 6px; }
+    .dt-node .dt-a { font-size: 0.85rem; font-weight: 700; color: var(--shift); }
+
+    .dt-connector {
+      display: flex; align-items: stretch; gap: 16px;
+      padding-left: 24px; margin: 0;
+    }
+    .dt-branch-line {
+      width: 2px;
+      background: linear-gradient(180deg, var(--border-2) 0%, var(--primary) 100%);
+      flex-shrink: 0;
+      margin-top: 0;
+    }
+    .dt-branch-content {
+      flex: 1; padding: 12px 0;
+    }
+    .dt-row {
+      display: flex; align-items: flex-start; gap: 12px; margin-bottom: 8px;
+    }
+    .dt-step-num {
+      min-width: 28px; height: 28px;
+      border-radius: 50%;
+      background: var(--primary-dim);
+      color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.78rem; font-weight: 700; flex-shrink: 0;
+      margin-top: 10px;
+    }
+    .dt-no-path {
+      font-size: 0.78rem; color: var(--text-dim); padding-left: 40px;
+      font-style: italic; margin-bottom: 16px;
+    }
+
+    /* ── Quick Reference Card ── */
+    .qref-card {
+      background: var(--surface);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .qref-header {
+      background: var(--primary-dim);
+      border-bottom: 1px solid rgba(108,99,255,0.3);
+      padding: 16px 24px;
+      font-weight: 700; color: var(--primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+    }
+    .qref-row {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+    }
+    .qref-row:last-child { border-bottom: none; }
+    .qref-key {
+      padding: 12px 16px;
+      background: var(--surface-2);
+      color: var(--primary);
+      font-weight: 700;
+      border-right: 1px solid var(--border-2);
+    }
+    .qref-val {
+      padding: 12px 16px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .qref-val .hl { color: var(--text); font-weight: 600; }
+    .qref-val .grn { color: var(--shift); }
+    .qref-val .org { color: var(--reduce); }
+    .qref-val .pur { color: var(--lookahead); }
+    .qref-val .blu { color: var(--goto); }
+
+    /* Responsive layout helpers */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+    .evo-chain-wrap { overflow-x: auto; padding: 8px 0; }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link active">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+
+  <!-- HERO -->
+  <div class="page-hero">
+    <div class="page-badge">📊 Chapter 11</div>
+    <h1>Parser Comparison</h1>
+    <p>Every parser in one place — understand the trade-offs, grammar classes, and when to use which strategy.</p>
+  </div>
+
+  <!-- SECTION 1: Evolution Chain -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 1</div>
+        <h2>Parser Evolution Chain</h2>
+        <p>Each parser was invented to solve the limitations of its predecessor. Hover each node to see what problem it solved and what limitation remains.</p>
+      </div>
+
+      <div class="evo-chain-wrap">
+        <div style="min-width:900px; padding: 8px 0;">
+
+          <!-- Top Row: Recursive Descent → LL(1) -->
+          <div style="display:flex; align-items:center; justify-content:center; gap:0; margin-bottom:0;">
+            <div class="evo-node rd">
+              <div class="evo-title">Recursive Descent</div>
+              <div class="evo-solved" style="color:#60a5fa;">✔ Solved: Intuitive, hand-written</div>
+              <div class="evo-problem" style="color:#94a3b8;">✘ Needs: Left-recursion-free grammar</div>
+            </div>
+            <div class="evo-arrow-h"></div>
+            <div class="evo-node ll1">
+              <div class="evo-title">LL(1)</div>
+              <div class="evo-solved" style="color:#60a5fa;">✔ Solved: Table-driven, systematic</div>
+              <div class="evo-problem" style="color:#94a3b8;">✘ Needs: LL(1) grammar (top-down only)</div>
+            </div>
+            <div style="width:120px; display:flex; align-items:center; gap:4px; justify-content:center;">
+              <div style="height:2px; flex:1; background:var(--border);"></div>
+              <span style="font-size:0.7rem; color:var(--text-dim); white-space:nowrap;">Top-Down</span>
+              <div style="height:2px; flex:1; background:var(--border);"></div>
+            </div>
+            <!-- spacer for bottom-up nodes -->
+            <div style="flex:1;"></div>
+          </div>
+
+          <!-- Vertical connector from LL(1) area down to LR row -->
+          <div style="display:flex; justify-content:center; margin-left:-320px;">
+            <div style="display:flex; flex-direction:column; align-items:center;">
+              <div class="evo-label" style="margin-top:16px; margin-bottom:4px;">Lookahead only: top-down limits</div>
+              <div class="evo-arrow-v"></div>
+            </div>
+          </div>
+
+          <!-- Bottom Row: LR(0) → SLR → CLR → LALR -->
+          <div style="display:flex; align-items:center; justify-content:center; gap:0; margin-top:4px;">
+            <div class="evo-node lr0">
+              <div class="evo-title">LR(0)</div>
+              <div class="evo-solved" style="color:#fca5a5;">✔ Solved: Bottom-up, handles more grammars</div>
+              <div class="evo-problem" style="color:#94a3b8;">✘ Needs: Many shift/reduce conflicts</div>
+            </div>
+            <div class="evo-arrow-h"></div>
+            <div class="evo-node slr">
+              <div class="evo-title">SLR</div>
+              <div class="evo-solved" style="color:#fde047;">✔ Solved: Uses FOLLOW to reduce conflicts</div>
+              <div class="evo-problem" style="color:#94a3b8;">✘ Needs: FOLLOW too coarse-grained</div>
+            </div>
+            <div class="evo-arrow-h"></div>
+            <div class="evo-node clr">
+              <div class="evo-title">CLR (LR(1))</div>
+              <div class="evo-solved" style="color:#86efac;">✔ Solved: Exact lookaheads, no false conflicts</div>
+              <div class="evo-problem" style="color:#94a3b8;">✘ Needs: Enormous state table</div>
+            </div>
+            <div class="evo-arrow-h"></div>
+            <div class="evo-node lalr">
+              <div class="evo-title">LALR</div>
+              <div class="evo-solved" style="color:#6ee7b7;">✔ Solved: Merges CLR states, practical size</div>
+              <div class="evo-problem" style="color:#94a3b8;">✘ Needs: Rare reduce/reduce conflicts</div>
+            </div>
+          </div>
+
+        </div><!-- min-width wrapper -->
+      </div><!-- evo-chain-wrap -->
+
+      <div style="margin-top:24px;" class="info-box info">
+        <div class="info-box-icon">💡</div>
+        <div class="info-box-body">
+          <h4>Reading the Chain</h4>
+          <p>The top path (Recursive Descent → LL(1)) is <strong>Top-Down</strong> parsing. The bottom path (LR(0) → SLR → CLR → LALR) is <strong>Bottom-Up</strong>. Both share the same underlying goal: recognizing valid sentences of a context-free grammar.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: Master Comparison Table -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 2</div>
+        <h2>Master Comparison Table</h2>
+        <p>Every attribute of every parsing strategy, side by side. Scroll horizontally if needed.</p>
+      </div>
+
+      <div class="cmp-table-wrap">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th style="min-width:140px;">Parser</th>
+              <th>Direction</th>
+              <th>Strategy</th>
+              <th>Lookahead</th>
+              <th>States</th>
+              <th>Grammar Class</th>
+              <th>Conflicts</th>
+              <th>Real-World Use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="color:#60a5fa;">Recursive Descent</td>
+              <td><span class="tag tag-goto">Top-Down</span></td>
+              <td>Recursive functions</td>
+              <td>1+ token (manual)</td>
+              <td>N/A</td>
+              <td><span style="color:#94a3b8;">LL(k)</span></td>
+              <td><span class="badge-few">Manual backtracking</span></td>
+              <td>GCC, Java, Rust, Clang (hand-written)</td>
+            </tr>
+            <tr>
+              <td style="color:#3b82f6;">LL(1)</td>
+              <td><span class="tag tag-goto">Top-Down</span></td>
+              <td>Table-driven, predict</td>
+              <td>1 token (FIRST/FOLLOW)</td>
+              <td>N/A</td>
+              <td><span style="color:#3b82f6;">LL(1)</span></td>
+              <td><span class="badge-few">Table cell conflicts</span></td>
+              <td>ANTLR (LL mode), educational tools</td>
+            </tr>
+            <tr>
+              <td style="color:#ef4444;">LR(0)</td>
+              <td><span class="tag tag-reduce">Bottom-Up</span></td>
+              <td>Shift / Reduce</td>
+              <td>0 (none)</td>
+              <td>n states</td>
+              <td><span style="color:#ef4444;">LR(0)</span></td>
+              <td><span class="badge-many">Many S/R &amp; R/R</span></td>
+              <td>Academic only, very limited use</td>
+            </tr>
+            <tr>
+              <td style="color:#eab308;">SLR</td>
+              <td><span class="tag tag-reduce">Bottom-Up</span></td>
+              <td>Shift / Reduce + FOLLOW</td>
+              <td>FOLLOW(A)</td>
+              <td>n states</td>
+              <td><span style="color:#eab308;">SLR(1)</span></td>
+              <td><span style="color:#eab308;">Fewer conflicts</span></td>
+              <td>Some simple tools, academic</td>
+            </tr>
+            <tr>
+              <td style="color:#22c55e;">CLR (LR(1))</td>
+              <td><span class="tag tag-reduce">Bottom-Up</span></td>
+              <td>Shift / Reduce + exact LA</td>
+              <td>Exact per item</td>
+              <td>n × k states</td>
+              <td><span style="color:#22c55e;">LR(1)</span></td>
+              <td><span class="badge-yes">Almost none</span></td>
+              <td>Rarely used alone (too many states)</td>
+            </tr>
+            <tr>
+              <td style="color:#10b981;">LALR</td>
+              <td><span class="tag tag-reduce">Bottom-Up</span></td>
+              <td>Merged CLR states</td>
+              <td>Merged CLR lookaheads</td>
+              <td>n states</td>
+              <td><span style="color:#10b981;">LALR(1)</span></td>
+              <td><span style="color:#10b981;">Rare R/R</span></td>
+              <td>yacc, bison, GCC (older), Ruby, Perl</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="info-box tip" style="margin-top:20px;">
+        <div class="info-box-icon">⚡</div>
+        <div class="info-box-body">
+          <h4>Key Takeaway: State Count vs Power</h4>
+          <p>SLR and LALR have the <strong>same number of states</strong> as LR(0) — they share the same DFA core. CLR can have exponentially more states. LALR gives LR(1) parsing power with LR(0) state count, which is why it dominates real-world tools.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: Grammar Class Hierarchy -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 3</div>
+        <h2>Grammar Class Hierarchy</h2>
+        <p>Every grammar class is a subset of the next. A grammar handled by a simpler parser is also handled by all more powerful parsers above it.</p>
+      </div>
+
+      <div class="two-col" style="align-items:start;">
+        <div>
+          <div class="venn-container">
+            <!-- All CFGs (outermost) -->
+            <div class="venn-ring cfg">
+              <span class="venn-label">All CFGs</span>
+            </div>
+            <!-- LR(1) -->
+            <div class="venn-ring lr1">
+              <span class="venn-label">LR(1) = CLR grammars</span>
+            </div>
+            <!-- LALR(1) -->
+            <div class="venn-ring lalr1">
+              <span class="venn-label">LALR(1) grammars</span>
+            </div>
+            <!-- SLR(1) -->
+            <div class="venn-ring slr1">
+              <span class="venn-label">SLR(1)</span>
+            </div>
+            <!-- LR(0) -->
+            <div class="venn-ring lr0i">
+              <span class="venn-label">LR(0)</span>
+            </div>
+            <!-- LL(1) bubble (overlapping but separate) -->
+            <div class="venn-ll1-bubble">
+              <span class="venn-label">LL(1)</span>
+              <span class="venn-ll1-note">(overlaps LALR but is a distinct class)</span>
+            </div>
+            <div class="venn-overlap-note">LL(1) ⊂ LALR(1) ⊂ LR(1) ⊂ Unambiguous CFG</div>
+          </div>
+        </div>
+
+        <div>
+          <h3 style="margin-bottom:20px; font-size:1.1rem;">Grammar Class Notes</h3>
+
+          <div class="info-box info" style="margin-bottom:12px;">
+            <div class="info-box-icon" style="font-size:1rem;">📦</div>
+            <div class="info-box-body">
+              <h4 style="color:var(--goto);">All CFGs</h4>
+              <p>The outermost ring. Context-free grammars include ambiguous grammars, which no deterministic parser can handle without disambiguation rules.</p>
+            </div>
+          </div>
+
+          <div class="info-box" style="border: 1px solid rgba(168,85,247,0.4); background: rgba(168,85,247,0.07); margin-bottom:12px;">
+            <div class="info-box-icon" style="color:var(--lookahead); font-size:1rem;">🔮</div>
+            <div class="info-box-body">
+              <h4 style="color:var(--lookahead);">LR(1) = CLR Grammars</h4>
+              <p>Any unambiguous deterministic CFL can be recognized. CLR handles the most grammars but has the most states.</p>
+            </div>
+          </div>
+
+          <div class="info-box" style="border: 1px solid rgba(59,130,246,0.4); background: rgba(59,130,246,0.07); margin-bottom:12px;">
+            <div class="info-box-icon" style="color:var(--goto); font-size:1rem;">🎯</div>
+            <div class="info-box-body">
+              <h4 style="color:var(--goto);">LALR(1) — The Sweet Spot</h4>
+              <p>Slightly smaller than LR(1). Almost all programming language grammars fit here. yacc/bison target this class.</p>
+            </div>
+          </div>
+
+          <div class="info-box" style="border: 1px solid rgba(234,179,8,0.4); background: rgba(234,179,8,0.07); margin-bottom:12px;">
+            <div class="info-box-icon" style="font-size:1rem;">⚠️</div>
+            <div class="info-box-body">
+              <h4 style="color:#eab308;">SLR(1) ⊂ LALR(1)</h4>
+              <p>SLR is strictly a subset of LALR. The canonical example S→L=R|R, L→*R|id fails SLR but works in LALR.</p>
+            </div>
+          </div>
+
+          <div class="info-box" style="border: 1px solid rgba(34,197,94,0.4); background: rgba(34,197,94,0.07);">
+            <div class="info-box-icon" style="font-size:1rem;">🟢</div>
+            <div class="info-box-body">
+              <h4 style="color:var(--shift);">LL(1) Relationship</h4>
+              <p>LL(1) ⊂ LALR(1). Every LL(1) grammar is also LALR(1). But LALR(1) can handle left-recursive grammars (like E→E+T) that LL(1) cannot. They overlap but are distinct families.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: Conflict Comparison -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 4</div>
+        <h2>Conflict Comparison</h2>
+        <p>Understanding when and why conflicts arise — and how each parser generation reduces them.</p>
+      </div>
+
+      <div class="conflict-grid">
+        <!-- LR(0) -->
+        <div class="conflict-card lr0c">
+          <h4>⚡ LR(0) Conflicts</h4>
+          <div class="conflict-item">
+            <span><strong style="color:var(--conflict);">Shift/Reduce:</strong> A complete item [A→α•] shares a state with an item that has a terminal to shift. Parser doesn't know which to do.</span>
+          </div>
+          <div class="conflict-item">
+            <span><strong style="color:var(--conflict);">Reduce/Reduce:</strong> Two complete items [A→α•] and [B→β•] in the same state. Parser can't choose which production to reduce by.</span>
+          </div>
+          <div class="conflict-item">
+            <span><strong>Root cause:</strong> LR(0) reduces on <em>any</em> terminal when an item is complete — no lookahead at all.</span>
+          </div>
+          <div style="margin-top:12px; font-size:0.75rem; color:var(--conflict); font-family:'JetBrains Mono',monospace;">
+            Reduce condition: item [A→α•] ⟹ reduce A→α on ALL terminals
+          </div>
+        </div>
+
+        <!-- SLR -->
+        <div class="conflict-card slrc">
+          <h4>🔶 SLR Conflicts</h4>
+          <div class="conflict-item">
+            <span><strong style="color:#eab308;">Fewer S/R conflicts:</strong> Only reduce on terminals in FOLLOW(A). If the current terminal isn't in FOLLOW(A), no ambiguity with that shift.</span>
+          </div>
+          <div class="conflict-item">
+            <span><strong style="color:#eab308;">Still conflicts when:</strong> FOLLOW(A) overlaps with symbols that must be shifted. Classic: S→L=R|R, L→*R|id — because = ∈ FOLLOW(R), and state I2 must both shift '=' and reduce R→L.</span>
+          </div>
+          <div style="margin-top:12px; font-size:0.75rem; color:#eab308; font-family:'JetBrains Mono',monospace;">
+            Reduce condition: [A→α•] ⟹ reduce on terminal ∈ FOLLOW(A)
+          </div>
+        </div>
+
+        <!-- CLR -->
+        <div class="conflict-card clrc">
+          <h4>🔮 CLR Conflicts</h4>
+          <div class="conflict-item">
+            <span><strong style="color:var(--lookahead);">Almost none:</strong> Each item carries its own exact lookahead set. [A→α•, {a}] only reduces when the current token is exactly 'a'.</span>
+          </div>
+          <div class="conflict-item">
+            <span><strong style="color:var(--lookahead);">Resolution example:</strong> In state I2 for S→L=R|R, L→*R|id: item [R→L•, {$}] only reduces on $, and [S→L•=R, {$}] shifts on '='. No conflict!</span>
+          </div>
+          <div style="margin-top:12px; font-size:0.75rem; color:var(--lookahead); font-family:'JetBrains Mono',monospace;">
+            Reduce condition: [A→α•, a] ⟹ reduce only when current token = a
+          </div>
+        </div>
+
+        <!-- LALR -->
+        <div class="conflict-card lalrc">
+          <h4>🎯 LALR Conflicts</h4>
+          <div class="conflict-item">
+            <span><strong style="color:var(--goto);">Mostly CLR-level:</strong> Shift/reduce conflicts: same as CLR (very rare for unambiguous grammars).</span>
+          </div>
+          <div class="conflict-item">
+            <span><strong style="color:var(--goto);">Merge danger — R/R:</strong> When two CLR states with different lookaheads are merged, their lookaheads union. If the union creates a case where two different reduces apply to the same token → reduce/reduce conflict.</span>
+          </div>
+          <div class="conflict-item">
+            <span>In practice: almost all well-designed programming language grammars avoid this entirely.</span>
+          </div>
+          <div style="margin-top:12px; font-size:0.75rem; color:var(--goto); font-family:'JetBrains Mono',monospace;">
+            Reduce condition: [A→α•, merged-LA] on merged lookahead
+          </div>
+        </div>
+      </div>
+
+      <!-- Conflict example: SLR vs CLR on S→L=R|R grammar -->
+      <div style="margin-top:32px;">
+        <h3 style="margin-bottom:16px; font-size:1.05rem; color:var(--text);">The Canonical Example: <span class="sym-nt">S→L=R|R, L→*R|id, R→L</span></h3>
+        <div class="two-col">
+          <div>
+            <div class="info-box danger">
+              <div class="info-box-icon">💥</div>
+              <div class="info-box-body">
+                <h4>SLR fails here</h4>
+                <p>State I2 contains [S→L•=R] (shift on =) and [R→L•] (reduce). Since = ∈ FOLLOW(R) = {=, $}, SLR says reduce R→L on '='. But we also need to shift '='. <strong>Shift/reduce conflict!</strong></p>
+              </div>
+            </div>
+            <div class="grammar-box" style="font-size:0.8rem;">
+              <div class="prod"><span class="nt">I2</span></div>
+              <div class="prod" style="padding-left:16px;"><span class="t">S</span><span class="arrow"> → </span><span class="t">L</span><span class="dot">•</span><span class="t">=R</span><span style="color:var(--shift); margin-left:auto; font-size:0.72rem;">shift '=' ✓</span></div>
+              <div class="prod" style="padding-left:16px;"><span class="t">R</span><span class="arrow"> → </span><span class="t">L</span><span class="dot">•</span><span style="color:var(--conflict); margin-left:auto; font-size:0.72rem;">reduce on FOLLOW(R)='='? ✗</span></div>
+            </div>
+          </div>
+          <div>
+            <div class="info-box tip">
+              <div class="info-box-icon">✅</div>
+              <div class="info-box-body">
+                <h4>CLR resolves it</h4>
+                <p>CLR tracks exact lookaheads. [R→L•, {$}] only reduces on $, not on '='. [S→L•=R, {$}] shifts on '='. The lookaheads don't overlap — no conflict!</p>
+              </div>
+            </div>
+            <div class="grammar-box" style="font-size:0.8rem;">
+              <div class="prod"><span class="nt">I2 (CLR)</span></div>
+              <div class="prod" style="padding-left:16px;"><span class="t">S</span><span class="arrow"> → </span><span class="t">L</span><span class="dot">•</span><span class="t">=R</span><span class="la" style="margin-left:auto;">, {$}</span><span style="color:var(--shift); font-size:0.72rem;"> → shift '=' ✓</span></div>
+              <div class="prod" style="padding-left:16px;"><span class="t">R</span><span class="arrow"> → </span><span class="t">L</span><span class="dot">•</span><span class="la" style="margin-left:auto;">, {$}</span><span style="color:var(--shift); font-size:0.72rem;"> → reduce on $ only ✓</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: Real-World Parsers -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 5</div>
+        <h2>Real-World Parser Reference</h2>
+        <p>Which parsing strategy do major compilers and tools actually use in production?</p>
+      </div>
+
+      <div class="tool-grid">
+        <div class="tool-card">
+          <div class="tool-name">GCC (C/C++)</div>
+          <div class="tool-parser tp-rd">🖊 Recursive Descent</div>
+          <div class="tool-desc">GCC's C and C++ front end has been hand-written recursive descent since version 3.4. Chosen for flexibility in handling ambiguous constructs in C++.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">Clang / LLVM</div>
+          <div class="tool-parser tp-rd">🖊 Recursive Descent</div>
+          <div class="tool-desc">Hand-written recursive descent parser for C, C++, and Objective-C. Enables excellent error recovery and IDE tooling integration.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">CPython</div>
+          <div class="tool-parser tp-peg">⚡ PEG Parser</div>
+          <div class="tool-desc">Python 3.9+ uses a PEG (Parsing Expression Grammar) parser generated from Grammar/python.gram. PEG is a top-down technique with unlimited lookahead.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">Java (javac)</div>
+          <div class="tool-parser tp-rd">🖊 Recursive Descent</div>
+          <div class="tool-desc">OpenJDK's javac uses hand-written recursive descent. Java's grammar is designed to be parseable top-down without ambiguity.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">Rust (rustc)</div>
+          <div class="tool-parser tp-rd">🖊 Recursive Descent</div>
+          <div class="tool-desc">Hand-written recursive descent parser in Rust itself. The complexity of Rust's macro system makes a generated parser impractical.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">Ruby MRI</div>
+          <div class="tool-parser tp-lalr">📊 LALR (Bison)</div>
+          <div class="tool-desc">Ruby's reference implementation uses a bison-generated LALR(1) parser defined in parse.y. The grammar is famously complex (~2000 lines).</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">GNU Tools (bash, etc.)</div>
+          <div class="tool-parser tp-lalr">📊 LALR (Bison)</div>
+          <div class="tool-desc">GNU Bash, GNU Make, and many other tools use bison for LALR(1) parsing. Bison is the de facto standard for C-based parser generation.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">ANTLR 4</div>
+          <div class="tool-parser tp-all">✦ ALL(*)</div>
+          <div class="tool-desc">Adaptive LL(*) — a top-down algorithm that speculatively explores all possible parse paths. Handles ambiguous grammars by choosing the first match.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">GCC (older, pre-3.4)</div>
+          <div class="tool-parser tp-lalr">📊 LALR (Bison)</div>
+          <div class="tool-desc">Older GCC used bison-generated LALR(1) parsers. Switched to hand-written RD to better handle C++ template syntax edge cases.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">PHP (Zend)</div>
+          <div class="tool-parser tp-lalr">📊 LALR (Bison)</div>
+          <div class="tool-desc">PHP's Zend Engine parser is generated by bison from zend_language_parser.y. Standard LALR(1) grammar for PHP syntax.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">Go (gc)</div>
+          <div class="tool-parser tp-rd">🖊 Recursive Descent</div>
+          <div class="tool-desc">Go's official compiler uses a hand-written recursive descent parser. Go was designed to be parseable in linear time with a simple grammar.</div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-name">Perl 5</div>
+          <div class="tool-parser tp-lalr">📊 LALR + hand-written</div>
+          <div class="tool-desc">Perl uses a bison LALR core combined with extensive hand-written code to handle Perl's notoriously complex context-sensitive syntax.</div>
+        </div>
+      </div>
+
+      <div class="info-box warn" style="margin-top:24px;">
+        <div class="info-box-icon">📌</div>
+        <div class="info-box-body">
+          <h4>Why Do Most Modern Compilers Use Recursive Descent?</h4>
+          <p>Despite LALR being theoretically powerful, hand-written recursive descent parsers offer better error messages, easier IDE integration, simpler debugging, and the ability to handle context-sensitive constructs (like C++ template ambiguity) that are impossible to express in a pure CFG.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6: Decision Tree -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 6</div>
+        <h2>Which Parser Should I Use?</h2>
+        <p>Follow this decision tree to choose the right parser for your grammar.</p>
+      </div>
+
+      <div style="max-width: 640px; margin: 0 auto;">
+
+        <!-- Step 1 -->
+        <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:8px;">
+          <div class="dt-step-num">1</div>
+          <div class="dt-node question" style="flex:1;">
+            <div class="dt-q">Is your grammar left-recursive? (e.g., E → E + T)</div>
+            <div class="dt-yes">→ If YES and you want Top-Down: eliminate left recursion first</div>
+          </div>
+        </div>
+        <div class="dt-no-path">If NO (or you're fine with Bottom-Up) → continue ↓</div>
+
+        <!-- Step 2 -->
+        <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:8px;">
+          <div class="dt-step-num">2</div>
+          <div class="dt-node question" style="flex:1;">
+            <div class="dt-q">Is the grammar LL(1)? (FIRST/FOLLOW table has no conflicts)</div>
+            <div class="dt-yes">→ If YES: Use <strong style="color:var(--goto);">LL(1)</strong> table-driven parser, or <strong style="color:var(--shift);">Recursive Descent</strong> for hand-coding</div>
+          </div>
+        </div>
+        <div class="dt-no-path">If NO → continue ↓</div>
+
+        <!-- Step 3 -->
+        <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:8px;">
+          <div class="dt-step-num">3</div>
+          <div class="dt-node question" style="flex:1;">
+            <div class="dt-q">Is the grammar SLR? (LR(0) automaton has no conflicts after FOLLOW filtering)</div>
+            <div class="dt-yes">→ If YES: Use <strong style="color:#eab308;">SLR</strong> (rare; most real grammars aren't SLR but not LALR)</div>
+          </div>
+        </div>
+        <div class="dt-no-path">If NO → continue ↓</div>
+
+        <!-- Step 4 -->
+        <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:8px;">
+          <div class="dt-step-num">4</div>
+          <div class="dt-node question" style="flex:1;">
+            <div class="dt-q">Is the grammar LALR(1)? (Merging CLR states produces no R/R conflicts)</div>
+            <div class="dt-yes">→ If YES: Use <strong style="color:#10b981;">LALR</strong> — this is the industry standard (yacc, bison)</div>
+          </div>
+        </div>
+        <div class="dt-no-path">If NO → continue ↓</div>
+
+        <!-- Step 5 -->
+        <div style="display:flex; align-items:flex-start; gap:16px; margin-bottom:8px;">
+          <div class="dt-step-num">5</div>
+          <div class="dt-node question" style="flex:1;">
+            <div class="dt-q">Is the grammar LR(1)? (Canonical CLR table has no conflicts)</div>
+            <div class="dt-yes">→ If YES: Use <strong style="color:#22c55e;">CLR</strong> — powerful but state-table can be large</div>
+          </div>
+        </div>
+        <div class="dt-no-path">If NO → continue ↓</div>
+
+        <!-- Step 6 -->
+        <div style="display:flex; align-items:flex-start; gap:16px;">
+          <div class="dt-step-num">6</div>
+          <div class="dt-node" style="flex:1; border-color:var(--conflict-border); background:var(--conflict-bg);">
+            <div class="dt-q" style="color:var(--conflict);">Grammar is likely ambiguous or requires special handling</div>
+            <div class="dt-yes" style="color:var(--text-muted);">→ Consider: disambiguating rules, PEG parsers, GLR parsing, or grammar rewriting</div>
+          </div>
+        </div>
+
+      </div><!-- max-width wrapper -->
+
+      <div class="info-box tip" style="margin-top:32px; max-width:640px; margin-left:auto; margin-right:auto;">
+        <div class="info-box-icon">🎯</div>
+        <div class="info-box-body">
+          <h4>Practical Recommendation</h4>
+          <p>For a course project or tool: <strong style="color:#10b981;">LALR</strong> (use bison/yacc) handles nearly all well-designed languages. For a hand-written parser: <strong style="color:var(--shift);">Recursive Descent</strong> is easiest to write, debug, and extend.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 7: Quick Reference Card -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Section 7</div>
+        <h2>Quick Reference Card</h2>
+        <p>The essential formulas and rules for every parsing technique — your exam cheat-sheet.</p>
+      </div>
+
+      <div class="qref-card">
+        <div class="qref-header">📋 Parsing Algorithms — Quick Reference</div>
+
+        <div class="qref-row">
+          <div class="qref-key">FIRST(aβ)</div>
+          <div class="qref-val">= <span class="hl">{a}</span> — terminal starts its own FIRST set</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">FIRST(ε)</div>
+          <div class="qref-val">= <span class="hl">{ε}</span> — epsilon is in the FIRST of the empty string</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">FIRST(Aβ)</div>
+          <div class="qref-val"><span class="grn">FIRST(A) \ {ε}</span> ∪ <span class="org">(FIRST(β) if ε ∈ FIRST(A))</span> — propagate through nullable nonterminals</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">FOLLOW(S)</div>
+          <div class="qref-val">Always contains <span class="org">$</span> (end-of-input marker)</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">FOLLOW rule 2</div>
+          <div class="qref-val">A → αBβ: <span class="grn">FIRST(β) \ {ε}</span> ⊆ FOLLOW(B)</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">FOLLOW rule 3</div>
+          <div class="qref-val">A → αB or A → αBβ with ε ∈ FIRST(β): <span class="pur">FOLLOW(A)</span> ⊆ FOLLOW(B)</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">LL(1) Table</div>
+          <div class="qref-val">M[A,a] = A→α if <span class="grn">a ∈ FIRST(α)</span>; or if <span class="grn">ε ∈ FIRST(α)</span> and <span class="pur">a ∈ FOLLOW(A)</span></div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">LR(0) Reduce</div>
+          <div class="qref-val">Item [A→α•] complete → reduce <span class="org">A→α on ALL terminals</span> (no lookahead)</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">SLR Reduce</div>
+          <div class="qref-val">Item [A→α•] complete → reduce <span class="org">A→α</span> only when current token ∈ <span class="pur">FOLLOW(A)</span></div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">CLR Reduce</div>
+          <div class="qref-val">Item [A→α•, <span class="pur">a</span>] complete → reduce only when current token = <span class="pur">a</span> (exact lookahead)</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">LALR Reduce</div>
+          <div class="qref-val">Like CLR but lookaheads are the <span class="blu">union of merged CLR states'</span> lookaheads</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">LR(0) Closure</div>
+          <div class="qref-val">For [A→α•Bβ], add [B→•γ] for every B→γ production (repeat until fixed point)</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">GOTO(I, X)</div>
+          <div class="qref-val">Take all items in I with dot before X, advance dot, then compute closure</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">Accept condition</div>
+          <div class="qref-val">Item [S'→S•] in current state + current token = <span class="org">$</span> → accept</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">Shift action</div>
+          <div class="qref-val">Current token 'a' can be shifted → push 'a' and new state, advance input</div>
+        </div>
+        <div class="qref-row">
+          <div class="qref-key">Reduce action</div>
+          <div class="qref-val">Pop 2×|α| entries (|α| states + |α| symbols), push A, goto(top-state, A)</div>
+        </div>
+      </div>
+
+      <!-- Complexity comparison -->
+      <div style="margin-top:32px;">
+        <h3 style="font-size:1.05rem; margin-bottom:16px;">State Count &amp; Parsing Complexity</h3>
+        <div class="card-grid">
+          <div class="card" style="border-color:rgba(59,130,246,0.3);">
+            <h4 style="color:var(--goto); margin-bottom:8px;">LL(1)</h4>
+            <p style="font-size:0.85rem;">Parsing table size: <strong style="color:var(--text);">|NT| × |T|</strong> entries. One table, linear parsing O(n). Table construction O(|G|).</p>
+          </div>
+          <div class="card" style="border-color:rgba(239,68,68,0.3);">
+            <h4 style="color:#ef4444; margin-bottom:8px;">LR(0) / SLR</h4>
+            <p style="font-size:0.85rem;">Same DFA: <strong style="color:var(--text);">n states</strong>. Action table: n × |T|. Goto table: n × |NT|. Parsing: O(n).</p>
+          </div>
+          <div class="card" style="border-color:rgba(168,85,247,0.3);">
+            <h4 style="color:var(--lookahead); margin-bottom:8px;">CLR (LR(1))</h4>
+            <p style="font-size:0.85rem;">Up to <strong style="color:var(--text);">n×k states</strong> where k = number of terminals. In practice: can be 3–10× more states than LR(0).</p>
+          </div>
+          <div class="card" style="border-color:rgba(16,185,129,0.3);">
+            <h4 style="color:#10b981; margin-bottom:8px;">LALR</h4>
+            <p style="font-size:0.85rem;">Same <strong style="color:var(--text);">n states</strong> as LR(0). Merges CLR states by core, retaining LR(1) lookahead information. Best of both worlds.</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- PAGE NAV -->
+  <div class="container">
+    <div class="page-nav">
+      <a href="lalr.html" class="page-nav-btn">
+        <span class="pnb-icon">←</span>
+        <div>
+          <div class="pnb-dir">Previous</div>
+          <div class="pnb-title">10. LALR Parsing</div>
+        </div>
+      </a>
+      <a href="practice.html" class="page-nav-btn">
+        <div style="text-align:right;">
+          <div class="pnb-dir">Next</div>
+          <div class="pnb-title">12. Practice &amp; Self-Test</div>
+        </div>
+        <span class="pnb-icon">→</span>
+      </a>
+    </div>
+  </div>
+
+</div><!-- page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+  // Highlight active nav link
+  document.querySelectorAll('.nav-link').forEach(link => {
+    if (link.getAttribute('href') === 'comparison.html') link.classList.add('active');
+  });
+
+  // Animate evolution nodes on scroll
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.style.opacity = '1';
+        entry.target.style.transform = 'translateY(0)';
+      }
+    });
+  }, { threshold: 0.1 });
+
+  document.querySelectorAll('.evo-node').forEach((node, i) => {
+    node.style.opacity = '0';
+    node.style.transform = 'translateY(20px)';
+    node.style.transition = `opacity 0.5s ease ${i * 0.1}s, transform 0.5s ease ${i * 0.1}s, box-shadow 0.2s ease`;
+    observer.observe(node);
+  });
+
+  document.querySelectorAll('.tool-card, .conflict-card').forEach((card, i) => {
+    card.style.opacity = '0';
+    card.style.transform = 'translateY(16px)';
+    card.style.transition = `opacity 0.4s ease ${(i % 4) * 0.08}s, transform 0.4s ease ${(i % 4) * 0.08}s, border-color 0.2s ease`;
+    observer.observe(card);
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LALR Parsing — Compiler Construction</title>
+  <meta name="description" content="Learn LALR parsing: merging CLR states with same LR(0) core, LALR table construction, comparison with CLR, and the full LR parser evolution chain.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Why-banner: LALR ── */
+    .why-banner.lalr {
+      background: linear-gradient(135deg, rgba(34,197,94,0.15) 0%, rgba(59,130,246,0.10) 100%);
+      border: 1px solid rgba(34,197,94,0.35);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      margin: 32px auto;
+      max-width: 900px;
+    }
+    .why-banner.lalr .why-title {
+      font-size: 1.4rem; font-weight: 800;
+      color: #22c55e; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .why-banner.lalr .why-row {
+      display: flex; gap: 12px; margin-bottom: 10px; align-items: flex-start;
+    }
+    .why-banner.lalr .why-label {
+      font-weight: 700; min-width: 80px; color: var(--text-muted);
+      font-size: 0.82rem; padding-top: 2px; text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .why-banner.lalr .why-text { color: var(--text); font-size: 0.95rem; }
+
+    /* ── Merge visualization ── */
+    .merge-panel {
+      display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px;
+      align-items: start;
+    }
+    .merge-arrow-col {
+      display: flex; align-items: center; justify-content: center;
+      padding-top: 40px; font-size: 2rem; color: var(--primary);
+    }
+    .merge-section-label {
+      font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.07em; color: var(--text-dim); margin-bottom: 10px;
+    }
+    .merge-state-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 14px 16px;
+      margin-bottom: 8px; font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+    }
+    .merge-state-card .ms-id {
+      font-weight: 800; color: var(--primary); margin-bottom: 6px;
+    }
+    .merge-state-card.highlighted {
+      border-color: rgba(108,99,255,0.5);
+      background: rgba(108,99,255,0.08);
+    }
+    .merge-state-card.merged-result {
+      background: var(--shift-bg); border: 2px solid var(--shift-border);
+    }
+    .merge-state-card.merged-result .ms-id { color: var(--shift); }
+
+    /* ── Merge animation box ── */
+    .merge-anim-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      min-height: 360px;
+    }
+    .merge-anim-title {
+      font-size: 0.8rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--primary); margin-bottom: 16px;
+    }
+    .merge-phase-label {
+      font-size: 0.9rem; font-weight: 700; color: var(--text);
+      margin-bottom: 12px;
+    }
+    .core-group {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 14px 16px; margin-bottom: 12px;
+    }
+    .core-group-header {
+      font-family: monospace; font-size: 0.82rem; font-weight: 700;
+      color: var(--text-muted); margin-bottom: 8px;
+      display: flex; gap: 8px; align-items: center;
+    }
+    .core-group-badge {
+      font-size: 0.72rem; padding: 2px 8px; border-radius: 4px; font-weight: 700;
+    }
+    .core-group-states {
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .state-pill {
+      font-family: monospace; font-size: 0.82rem; font-weight: 700;
+      padding: 4px 12px; border-radius: 20px;
+    }
+    .merge-result-row {
+      display: flex; gap: 12px; align-items: center;
+      padding: 8px 12px; border-radius: 6px; margin-bottom: 6px;
+      font-family: monospace; font-size: 0.82rem;
+    }
+    .merge-result-row .before { color: var(--text-muted); }
+    .merge-result-row .arrow { color: var(--primary); font-size: 1.2rem; }
+    .merge-result-row .after { color: var(--shift); font-weight: 700; }
+
+    /* ── Comparison table ── */
+    .cmp-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    .cmp-table th {
+      background: var(--surface-3); padding: 12px 16px;
+      border: 1px solid var(--border); color: var(--text-muted); font-weight: 700;
+      text-align: left;
+    }
+    .cmp-table td { padding: 11px 16px; border: 1px solid var(--border); color: var(--text-muted); }
+    .cmp-table tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+    .cmp-table .feature-col { color: var(--text); font-weight: 600; }
+    .cmp-table .clr-col { color: #a855f7; }
+    .cmp-table .lalr-col { color: #22c55e; }
+    .cmp-table .clr-head { color: #a855f7; }
+    .cmp-table .lalr-head { color: #22c55e; }
+
+    /* ── Evolution chain ── */
+    .evolution-chain {
+      max-width: 700px; margin: 0 auto; padding: 8px 0;
+    }
+    .evo-node {
+      border-radius: var(--radius); padding: 18px 24px;
+      position: relative; margin-bottom: 0;
+    }
+    .evo-node-inner {
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .evo-node-left {}
+    .evo-node-name {
+      font-weight: 800; font-size: 1.1rem; margin-bottom: 4px;
+    }
+    .evo-node-desc {
+      font-size: 0.85rem; color: var(--text-muted);
+    }
+    .evo-node-badge {
+      font-size: 0.75rem; font-weight: 700; padding: 4px 12px;
+      border-radius: 20px; white-space: nowrap;
+    }
+    .evo-arrow {
+      text-align: center; padding: 4px 0; color: var(--text-dim);
+      font-size: 0.82rem; display: flex; align-items: center;
+      justify-content: center; gap: 12px;
+    }
+    .evo-arrow .arrow-line {
+      flex: 1; height: 1px; background: var(--border-2);
+    }
+    .evo-arrow .arrow-label {
+      font-size: 0.78rem; color: var(--conflict);
+      font-style: italic; padding: 2px 8px;
+      border: 1px solid var(--conflict-border);
+      border-radius: 4px; background: var(--conflict-bg);
+    }
+    .evo-node.lr0  { background: rgba(59,130,246,0.12); border: 1px solid rgba(59,130,246,0.3); }
+    .evo-node.slr  { background: rgba(168,85,247,0.12); border: 1px solid rgba(168,85,247,0.3); }
+    .evo-node.clr  { background: rgba(249,115,22,0.12); border: 1px solid rgba(249,115,22,0.3); }
+    .evo-node.lalr { background: rgba(34,197,94,0.15); border: 2px solid rgba(34,197,94,0.4); }
+    .evo-node.lr0 .evo-node-name  { color: #60a5fa; }
+    .evo-node.slr .evo-node-name  { color: #a855f7; }
+    .evo-node.clr .evo-node-name  { color: #f97316; }
+    .evo-node.lalr .evo-node-name { color: #22c55e; }
+    .evo-node.lalr { transform: none; }
+    .evo-final-badge {
+      background: var(--shift-bg); border: 1px solid var(--shift-border);
+      color: var(--shift); font-size: 0.9rem; font-weight: 700;
+      text-align: center; padding: 16px; border-radius: var(--radius);
+      margin-top: 16px;
+    }
+
+    /* ── LALR Table ── */
+    .lalr-table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+    .lalr-table { border-collapse: collapse; width: 100%; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .lalr-table th {
+      background: var(--surface-3); padding: 10px 12px;
+      text-align: center; border: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--text-muted); font-weight: 700;
+    }
+    .lalr-table td { padding: 9px 12px; text-align: center; border: 1px solid var(--border); }
+    .lalr-table tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+    .lalr-table td.cs { background: var(--shift-bg); color: var(--shift); font-weight: 700; }
+    .lalr-table td.cr { background: var(--reduce-bg); color: var(--reduce); font-weight: 700; }
+    .lalr-table td.cg { background: var(--goto-bg); color: var(--goto); font-weight: 700; }
+    .lalr-table td.ca { background: var(--accept-bg); color: var(--accept); font-weight: 700; }
+    .lalr-table td.cf { background: var(--conflict-bg); color: var(--conflict); font-weight: 700; }
+    .lalr-table td.ce { color: var(--text-dim); }
+    .lalr-table .state-col { color: var(--shift); font-weight: 800; background: var(--surface-3); }
+    .lalr-table .section-header th {
+      background: var(--surface-2); font-size: 0.72rem;
+      letter-spacing: 0.06em; text-transform: uppercase;
+    }
+
+    /* ── Simulation ── */
+    .sim-wrap { overflow-x: auto; }
+    .sim-parse-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 0.84rem; }
+    .sim-parse-table th {
+      background: var(--surface-3); padding: 10px 14px;
+      text-align: left; border: 1px solid var(--border);
+      font-size: 0.8rem; color: var(--text-muted);
+    }
+    .sim-parse-table td { padding: 9px 14px; border: 1px solid var(--border); vertical-align: top; }
+    .sim-parse-table .active-row { background: rgba(34,197,94,0.12); border-left: 3px solid var(--shift); }
+    .sim-parse-table .past-row { opacity: 0.5; }
+    .action-shift { color: var(--shift); font-weight: 700; }
+    .action-reduce { color: var(--reduce); font-weight: 700; }
+    .action-accept { color: var(--accept); font-weight: 700; }
+    .action-error { color: var(--conflict); font-weight: 700; }
+
+    /* ── Page nav ── */
+    .page-nav { display: flex; justify-content: space-between; align-items: center; padding: 40px 0 60px; gap: 16px; }
+    .page-nav-btn {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface-2); border: 1px solid var(--border-2);
+      border-radius: var(--radius); padding: 14px 22px;
+      color: var(--text); text-decoration: none; font-weight: 600;
+      font-size: 0.95rem; transition: all 0.2s;
+    }
+    .page-nav-btn:hover {
+      background: var(--primary-dim); border-color: var(--primary);
+      color: var(--primary); text-decoration: none;
+    }
+    .page-nav-btn .nav-direction { font-size: 0.75rem; font-weight: 500; color: var(--text-dim); display: block; }
+    .page-nav-btn .nav-title { display: block; }
+
+    /* ── LALR state cards ── */
+    .state-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+    .state-card-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 18px; cursor: pointer;
+      background: var(--surface-3); border-bottom: 1px solid var(--border);
+      transition: background 0.2s;
+    }
+    .state-card-header:hover { background: rgba(34,197,94,0.08); }
+    .state-card-id { font-weight: 800; font-size: 1rem; font-family: 'JetBrains Mono', monospace; color: var(--shift); }
+    .state-card-summary { font-size: 0.82rem; color: var(--text-dim); }
+    .state-card-chevron { color: var(--text-dim); transition: transform 0.2s; }
+    .state-card.open .state-card-chevron { transform: rotate(180deg); }
+    .state-card-body { padding: 16px 18px; display: none; }
+    .state-card.open .state-card-body { display: block; }
+    .state-item-line { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; padding: 5px 10px; border-radius: 5px; margin-bottom: 3px; color: var(--text); }
+    .state-item-line.complete { background: rgba(249,115,22,0.1); color: #fdba74; }
+    .state-orig-ids { font-size: 0.78rem; color: var(--text-dim); margin-bottom: 8px; font-family: monospace; }
+
+    @media (max-width: 700px) {
+      .merge-panel { grid-template-columns: 1fr; }
+      .merge-arrow-col { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     NAVBAR
+════════════════════════════════════════════════════════════ -->
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link active">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<!-- ═══════════════════════════════════════════════════════════
+     PAGE WRAPPER
+════════════════════════════════════════════════════════════ -->
+<div class="page-wrapper">
+
+  <!-- HERO -->
+  <div class="page-hero">
+    <span class="page-badge" style="background:rgba(34,197,94,0.18);border-color:rgba(34,197,94,0.4);color:#22c55e;">
+      Chapter 10
+    </span>
+    <h1>LALR — <span style="color:#22c55e;">The Best of Both Worlds</span></h1>
+    <p style="max-width:660px;margin:16px auto 0;font-size:1.05rem;color:var(--text-muted);">
+      Merge CLR states that share the same LR(0) core. Same state count as SLR,
+      nearly the power of CLR. The algorithm behind <strong>yacc, bison, and most real-world parser generators</strong>.
+    </p>
+  </div>
+
+  <div class="container-wide">
+
+    <!-- ─── WHY BANNER ─── -->
+    <div class="why-banner lalr">
+      <div class="why-title">⚡ LALR — The Best of Both Worlds</div>
+      <div class="why-row">
+        <span class="why-label">Problem</span>
+        <span class="why-text">CLR has too many states for large grammars — state explosion makes it impractical in real tools.</span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Fix</span>
+        <span class="why-text">
+          Merge CLR states that have the <strong>same LR(0) core</strong> (same productions + dot positions, different lookaheads).
+          Combine their lookaheads by set union.
+        </span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Result</span>
+        <span class="why-text">Same number of states as SLR (LR(0) collection), with nearly the conflict-resolving power of CLR.</span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Used by</span>
+        <span class="why-text">yacc, GNU bison, ANTLR (v3), CUP, and most real-world parser generators. The de-facto standard for production parsers.</span>
+      </div>
+      <div class="why-row">
+        <span class="why-label">Edge case</span>
+        <span class="why-text">Merging can introduce <strong>reduce/reduce conflicts</strong> (two reductions compete for the same lookahead after merging). Rare in practice for well-designed grammars.</span>
+      </div>
+    </div>
+
+    <!-- ─── SECTION 1: The CLR State Count Problem ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 1</span>
+        <h2>The CLR State Count Problem</h2>
+        <p>
+          CLR produces many states that have the same LR(0) <em>core</em> but different lookaheads.
+          These states do the same parsing work — they only differ in when to reduce.
+        </p>
+      </div>
+
+      <p style="color:var(--text-muted);margin-bottom:16px;">
+        Consider the LR0 grammar S→CC, C→cC|d. CLR produces separate states for
+        each unique (core, lookahead) combination. Below is a concrete example of two states
+        that CLR distinguishes but LALR merges:
+      </p>
+
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:20px;align-items:center;margin-bottom:24px;">
+        <div>
+          <div class="merge-section-label">CLR State A</div>
+          <div class="merge-state-card highlighted">
+            <div class="ms-id">I4 (example)</div>
+            <div style="font-size:0.85rem;">[C → d•, <span style="color:#a855f7;">c</span>]</div>
+          </div>
+          <div class="merge-state-card highlighted" style="margin-top:0;">
+            <div class="ms-id">I7 (example)</div>
+            <div style="font-size:0.85rem;">[C → d•, <span style="color:#a855f7;">$</span>]</div>
+          </div>
+        </div>
+        <div style="font-size:2rem;color:var(--primary);text-align:center;">⟹</div>
+        <div>
+          <div class="merge-section-label">LALR Merged State</div>
+          <div class="merge-state-card merged-result">
+            <div class="ms-id">I4 (merged)</div>
+            <div style="font-size:0.85rem;">[C → d•, <span style="color:#22c55e;">c / $</span>]</div>
+            <div style="margin-top:8px;font-size:0.78rem;color:var(--text-dim);">Lookaheads: union of both states</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-box" style="margin-bottom:20px;">
+        <strong>Key Observation:</strong> Both CLR state A and state B have the <em>same core</em>: {C → d•}.
+        The only difference is the lookahead. When we merge them, we combine the lookaheads:
+        {c} ∪ {$} = {c, $}. The merged state behaves identically to CLR for all inputs
+        that this grammar can generate — <em>as long as no reduce/reduce conflict is introduced</em>.
+      </div>
+
+      <h4 style="margin-bottom:12px;">When Can Merging Introduce a Conflict?</h4>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="info-box tip">
+          <strong>Safe merge (most cases):</strong><br>
+          State A reduces P1 on {a, b}<br>
+          State B reduces P2 on {c, d}<br>
+          Disjoint lookaheads → merge is safe.
+        </div>
+        <div class="info-box warn">
+          <strong>Dangerous merge (rare):</strong><br>
+          State A reduces P1 on {a}<br>
+          State B reduces P2 on {a}<br>
+          Same lookahead 'a' → reduce/reduce conflict after merge!
+        </div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 2: Identifying Mergeable States ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 2</span>
+        <h2>Identifying and Grouping Mergeable States</h2>
+        <p>
+          States are mergeable when they have the same <strong>LR(0) core</strong>:
+          the set of (production, dot) pairs, ignoring lookaheads.
+        </p>
+      </div>
+
+      <div id="clrBeforeGrid"></div>
+
+      <div class="info-box" style="margin:20px 0;">
+        <strong>Core Key:</strong> For each state, we compute a "core key" by listing all
+        (production_id, dot_position) pairs sorted. States with the same core key are candidates
+        for merging. Only one CLR state will survive per core key group.
+      </div>
+
+      <div id="mergeGroupsDisplay"></div>
+    </section>
+
+    <!-- ─── SECTION 3: Merge Animation ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 3</span>
+        <h2>Merge Process — Step by Step</h2>
+        <p>Watch how CLR states are grouped by core and their lookaheads are unioned to form LALR states.</p>
+      </div>
+
+      <div id="mergeAnimControls"></div>
+      <div class="merge-anim-box" id="mergeAnimBox" style="margin-top:12px;">
+        <div class="merge-anim-title" id="mergeAnimTitle">Step 1 / …</div>
+        <div class="merge-phase-label" id="mergePhaseLabel"></div>
+        <div id="mergeAnimContent"></div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 4: LALR Table ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 4</span>
+        <h2>LALR Parse Table</h2>
+        <p>
+          Built from the merged LALR states. Compare with the CLR table — for this grammar they are identical,
+          confirming LALR introduces no extra conflicts here.
+        </p>
+      </div>
+
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
+        <span class="tag-shift">Shift (s#)</span>
+        <span class="tag-reduce">Reduce (r#)</span>
+        <span class="tag-goto">Goto (#)</span>
+        <span class="tag-primary">Accept</span>
+      </div>
+
+      <div class="grammar-box" style="margin-bottom:20px;" id="lalrProdsKey">
+        <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">Productions:</div>
+      </div>
+
+      <div class="lalr-table-wrap" id="lalrTableWrap">
+        <div style="padding:20px;color:var(--text-dim);">Building LALR table…</div>
+      </div>
+
+      <div id="lalrConflictNote" style="margin-top:16px;"></div>
+    </section>
+
+    <!-- ─── SECTION 5: LALR States ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 5</span>
+        <h2>LALR State Collection</h2>
+        <p>
+          Each LALR state shows which CLR states were merged into it and the combined lookaheads.
+          Fewer states than CLR, same structure as SLR's LR(0) collection.
+        </p>
+      </div>
+      <div id="lalrStatesContainer">
+        <div style="color:var(--text-dim);padding:20px;">Computing LALR states…</div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 6: Parsing Simulation ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 6</span>
+        <h2>Parsing Simulation</h2>
+        <p>
+          Simulating input <code style="color:#22c55e;">id = id $</code> with the LALR table.
+          Demonstrates that LALR accepts the same language as CLR for this grammar.
+        </p>
+      </div>
+
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
+        <span style="font-weight:700;color:var(--text-muted);">Input tokens:</span>
+        <span style="font-family:monospace;background:var(--surface-2);padding:4px 12px;border-radius:6px;color:#22c55e;font-weight:700;">
+          id &nbsp;= &nbsp;id &nbsp;$
+        </span>
+      </div>
+
+      <div id="lalrSimControls"></div>
+      <div class="sim-wrap">
+        <table class="sim-parse-table" style="margin-top:12px;">
+          <thead>
+            <tr>
+              <th>Stack (state)</th>
+              <th>Remaining Input</th>
+              <th>Action</th>
+              <th>Note</th>
+            </tr>
+          </thead>
+          <tbody id="lalrSimTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 7: LALR vs CLR Comparison ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 7</span>
+        <h2>LALR vs CLR — Detailed Comparison</h2>
+        <p>Understanding the trade-offs between the two approaches.</p>
+      </div>
+
+      <div style="overflow-x:auto;border-radius:var(--radius);border:1px solid var(--border);margin-bottom:24px;">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Property</th>
+              <th class="clr-head">CLR (Canonical LR(1))</th>
+              <th class="lalr-head">LALR</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="feature-col">Lookahead source</td>
+              <td class="clr-col">Exact per-item lookahead (computed during closure)</td>
+              <td class="lalr-col">Union of merged states' lookaheads</td>
+            </tr>
+            <tr>
+              <td class="feature-col">State count</td>
+              <td class="clr-col">Larger — one state per unique (core, lookahead) combination</td>
+              <td class="lalr-col">Fewer — same as LR(0)/SLR (one state per core)</td>
+            </tr>
+            <tr>
+              <td class="feature-col">Memory usage</td>
+              <td class="clr-col">Higher (more states → larger tables)</td>
+              <td class="lalr-col">Lower (fewer states → compact tables)</td>
+            </tr>
+            <tr>
+              <td class="feature-col">Expressive power</td>
+              <td class="clr-col">Slightly more — can parse all LALR(1) grammars + a few more</td>
+              <td class="lalr-col">Slightly less — may fail on some LR(1) grammars</td>
+            </tr>
+            <tr>
+              <td class="feature-col">Shift/reduce conflicts</td>
+              <td class="clr-col">Almost none (exact lookaheads prevent false conflicts)</td>
+              <td class="lalr-col">Almost none (union lookaheads still precise enough usually)</td>
+            </tr>
+            <tr>
+              <td class="feature-col">Reduce/reduce conflicts</td>
+              <td class="clr-col">Almost none for unambiguous grammars</td>
+              <td class="lalr-col">Rare but possible (introduced by merging incompatible lookaheads)</td>
+            </tr>
+            <tr>
+              <td class="feature-col">Build time</td>
+              <td class="clr-col">Longer (more states to compute)</td>
+              <td class="lalr-col">Shorter (or equivalent via merging CLR states)</td>
+            </tr>
+            <tr>
+              <td class="feature-col">Used in practice</td>
+              <td class="clr-col">Rarely alone (too expensive for large grammars)</td>
+              <td class="lalr-col">✓ yacc, bison, CUP, ANTLR, most production tools</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="stateCountSummary" class="grammar-box">
+        <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">State Count for This Grammar:</div>
+      </div>
+    </section>
+
+    <!-- ─── SECTION 8: LR Evolution Chain ─── -->
+    <section class="section">
+      <div class="section-header">
+        <span class="section-label">Section 8</span>
+        <h2>The Full LR Parser Evolution Chain</h2>
+        <p>
+          From the simple but conflict-prone LR(0) to the practical powerhouse LALR —
+          each step solves the previous approach's key weakness.
+        </p>
+      </div>
+
+      <div class="evolution-chain" id="evolutionChain">
+        <!-- LR(0) -->
+        <div class="evo-node lr0">
+          <div class="evo-node-inner">
+            <div class="evo-node-left">
+              <div class="evo-node-name">LR(0)</div>
+              <div class="evo-node-desc">Foundation — no lookahead at all. Reduce on every token when a reduction is possible.</div>
+            </div>
+            <span class="evo-node-badge" style="background:rgba(59,130,246,0.2);color:#60a5fa;border:1px solid rgba(59,130,246,0.3);">
+              States: fewest
+            </span>
+          </div>
+        </div>
+
+        <div class="evo-arrow">
+          <div class="arrow-line"></div>
+          <div class="arrow-label">Problem: Shift/reduce conflicts (no lookahead to decide when to reduce)</div>
+          <div class="arrow-line"></div>
+        </div>
+        <div style="text-align:center;font-size:1.5rem;color:var(--text-dim);margin:-4px 0;">↓</div>
+
+        <!-- SLR -->
+        <div class="evo-node slr">
+          <div class="evo-node-inner">
+            <div class="evo-node-left">
+              <div class="evo-node-name">SLR (Simple LR)</div>
+              <div class="evo-node-desc">Uses FOLLOW sets to restrict when to reduce. Reduces only when next token ∈ FOLLOW(LHS).</div>
+            </div>
+            <span class="evo-node-badge" style="background:rgba(168,85,247,0.2);color:#a855f7;border:1px solid rgba(168,85,247,0.3);">
+              States: same as LR(0)
+            </span>
+          </div>
+        </div>
+
+        <div class="evo-arrow">
+          <div class="arrow-line"></div>
+          <div class="arrow-label">Problem: FOLLOW sets too coarse — global, not context-sensitive → false conflicts</div>
+          <div class="arrow-line"></div>
+        </div>
+        <div style="text-align:center;font-size:1.5rem;color:var(--text-dim);margin:-4px 0;">↓</div>
+
+        <!-- CLR -->
+        <div class="evo-node clr">
+          <div class="evo-node-inner">
+            <div class="evo-node-left">
+              <div class="evo-node-name">CLR (Canonical LR(1))</div>
+              <div class="evo-node-desc">Embeds exact lookaheads inside each LR item. [A→α•β, a]: reduce only on 'a'. Eliminates false conflicts.</div>
+            </div>
+            <span class="evo-node-badge" style="background:rgba(249,115,22,0.2);color:#f97316;border:1px solid rgba(249,115,22,0.3);">
+              States: most (explodes)
+            </span>
+          </div>
+        </div>
+
+        <div class="evo-arrow">
+          <div class="arrow-line"></div>
+          <div class="arrow-label">Problem: State explosion — too many states for practical large grammars</div>
+          <div class="arrow-line"></div>
+        </div>
+        <div style="text-align:center;font-size:1.5rem;color:var(--text-dim);margin:-4px 0;">↓</div>
+
+        <!-- LALR -->
+        <div class="evo-node lalr">
+          <div class="evo-node-inner">
+            <div class="evo-node-left">
+              <div class="evo-node-name">LALR (Look-Ahead LR)</div>
+              <div class="evo-node-desc">Merges CLR states with same LR(0) core. Unions lookaheads. Same state count as SLR, nearly CLR's power.</div>
+            </div>
+            <span class="evo-node-badge" style="background:rgba(34,197,94,0.2);color:#22c55e;border:1px solid rgba(34,197,94,0.3);">
+              States: same as SLR ✓
+            </span>
+          </div>
+        </div>
+
+        <div class="evo-final-badge">
+          ✓ LALR is the sweet spot — used by yacc, GNU bison, and most production parser generators.
+          <div style="font-size:0.8rem;font-weight:400;margin-top:4px;color:var(--text-muted);">
+            For even harder grammars: GLR (generalized LR) parsing handles arbitrary context-free grammars at the cost of ambiguity handling.
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ─── PAGE NAV ─── -->
+    <nav class="page-nav">
+      <a href="clr.html" class="page-nav-btn">
+        <span>←</span>
+        <span>
+          <span class="nav-direction">Previous</span>
+          <span class="nav-title">9. CLR Parsing</span>
+        </span>
+      </a>
+      <a href="comparison.html" class="page-nav-btn">
+        <span>
+          <span class="nav-direction">Next</span>
+          <span class="nav-title">11. Comparison</span>
+        </span>
+        <span>→</span>
+      </a>
+    </nav>
+
+  </div><!-- /container-wide -->
+</div><!-- /page-wrapper -->
+
+<!-- ═══════════════════════════════════════════════════════════
+     SCRIPTS
+════════════════════════════════════════════════════════════ -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+'use strict';
+
+/* ──────────────────────────────────────────────
+   0. GRAMMAR + BUILD CLR COLLECTION
+────────────────────────────────────────────── */
+const grammar   = CFG.SLR_GRAMMAR;
+const firstData = CFG.computeFirst(grammar);
+const firstSets = firstData.sets;
+
+const { states: clrStates, transitions: clrTransitions } = LR.buildLR1Collection(grammar, firstSets);
+const { states: lalrStates, transitions: lalrTransitions, idMap } = LR.buildLALR(clrStates, clrTransitions, grammar);
+
+/* ──────────────────────────────────────────────
+   1. SECTION 2: Core grouping display
+────────────────────────────────────────────── */
+function getCoreKey(items) {
+  return items.map(it => `${it.prod.id}:${it.dot}`).sort().join('|');
+}
+
+(function renderMergeGroups() {
+  // Build groups
+  const groups = new Map();
+  for (const s of clrStates) {
+    const ck = getCoreKey(s.items);
+    if (!groups.has(ck)) groups.set(ck, []);
+    groups.get(ck).push(s);
+  }
+
+  const container = document.getElementById('mergeGroupsDisplay');
+  container.innerHTML = '<h4 style="margin-bottom:14px;color:var(--text-muted);">Merge Groups (CLR states grouped by LR(0) core)</h4>';
+
+  const colors = [
+    'rgba(108,99,255,0.2)', 'rgba(34,197,94,0.15)', 'rgba(249,115,22,0.15)',
+    'rgba(168,85,247,0.15)', 'rgba(59,130,246,0.15)', 'rgba(16,185,129,0.15)',
+    'rgba(239,68,68,0.1)', 'rgba(251,191,36,0.15)', 'rgba(236,72,153,0.15)'
+  ];
+  const borderColors = [
+    'rgba(108,99,255,0.4)', 'rgba(34,197,94,0.4)', 'rgba(249,115,22,0.4)',
+    'rgba(168,85,247,0.4)', 'rgba(59,130,246,0.4)', 'rgba(16,185,129,0.4)',
+    'rgba(239,68,68,0.3)', 'rgba(251,191,36,0.3)', 'rgba(236,72,153,0.3)'
+  ];
+
+  let ci = 0;
+  for (const [ck, statesInGroup] of groups) {
+    const color = colors[ci % colors.length];
+    const border = borderColors[ci % borderColors.length];
+    ci++;
+
+    const groupDiv = document.createElement('div');
+    groupDiv.className = 'core-group';
+    groupDiv.style.background = color;
+    groupDiv.style.borderColor = border;
+
+    // Get a nice label from first item
+    const firstState = statesInGroup[0];
+    const coreDesc = firstState.items.slice(0,2).map(it => {
+      const rhs = [...it.prod.rhs]; rhs.splice(it.dot, 0, '•');
+      return `${it.prod.lhs} → ${rhs.join(' ')}`;
+    }).join(', ') + (firstState.items.length > 2 ? ', …' : '');
+
+    const mergedId = idMap.get(firstState.id);
+
+    groupDiv.innerHTML = `
+      <div class="core-group-header">
+        <span style="color:var(--text-muted);">Core: {${escHtml(coreDesc.substring(0, 60))}}</span>
+        ${statesInGroup.length > 1
+          ? `<span class="core-group-badge" style="background:${color};border:1px solid ${border};color:var(--text);">MERGE ${statesInGroup.length} → 1</span>`
+          : `<span class="core-group-badge" style="background:rgba(255,255,255,0.05);color:var(--text-dim);">single state</span>`}
+        <span style="font-size:0.75rem;color:var(--text-dim);">→ LALR state ${mergedId}</span>
+      </div>
+      <div class="core-group-states">
+        ${statesInGroup.map(s => `
+          <span class="state-pill" style="background:${color};border:1px solid ${border};color:var(--text);">
+            CLR I${s.id}
+          </span>`).join('')}
+        ${statesInGroup.length > 1 ? `<span style="padding:4px 8px;font-size:0.82rem;color:var(--text-dim);">→ LALR I${mergedId}</span>` : ''}
+      </div>
+    `;
+    container.appendChild(groupDiv);
+  }
+})();
+
+/* ──────────────────────────────────────────────
+   2. SECTION 3: Merge Animation
+────────────────────────────────────────────── */
+(function setupMergeAnimation() {
+  // Build groups
+  const groups = new Map();
+  for (const s of clrStates) {
+    const ck = getCoreKey(s.items);
+    if (!groups.has(ck)) groups.set(ck, []);
+    groups.get(ck).push(s);
+  }
+  const groupArr = [...groups.values()];
+
+  // Build animation steps
+  const steps = [];
+
+  // Step 1: Show all CLR states
+  steps.push({
+    title: 'Step 1: All CLR States',
+    phase: `${clrStates.length} states from the LR(1) canonical collection`,
+    type: 'all-clr',
+    states: clrStates
+  });
+
+  // Step 2: Identify cores
+  steps.push({
+    title: 'Step 2: Identify LR(0) Core of Each State',
+    phase: 'Strip lookaheads — keep only (production, dot position) pairs',
+    type: 'show-cores',
+    states: clrStates
+  });
+
+  // Step 3: Group by core
+  steps.push({
+    title: 'Step 3: Group States by Core',
+    phase: 'States with identical cores are candidates for merging',
+    type: 'show-groups',
+    groups: groupArr
+  });
+
+  // One step per group that has >1 state
+  let mergeCount = 0;
+  groupArr.forEach((group, gi) => {
+    if (group.length > 1) {
+      mergeCount++;
+      steps.push({
+        title: `Step ${3 + mergeCount}: Merge Group ${gi + 1}`,
+        phase: `Merge CLR states [${group.map(s => 'I' + s.id).join(', ')}] → LALR I${idMap.get(group[0].id)}`,
+        type: 'merge-group',
+        group,
+        lalrId: idMap.get(group[0].id)
+      });
+    }
+  });
+
+  // Final step: show all LALR states
+  steps.push({
+    title: `Step ${3 + mergeCount + 1}: Final LALR Collection`,
+    phase: `${lalrStates.length} LALR states (down from ${clrStates.length} CLR states)`,
+    type: 'final-lalr',
+    states: lalrStates
+  });
+
+  function renderMergeStep(step, idx, total) {
+    document.getElementById('mergeAnimTitle').textContent = `${step.title} (${idx + 1}/${total})`;
+    document.getElementById('mergePhaseLabel').textContent = step.phase;
+    const content = document.getElementById('mergeAnimContent');
+    content.innerHTML = '';
+
+    if (step.type === 'all-clr') {
+      const grid = document.createElement('div');
+      grid.style.display = 'flex'; grid.style.flexWrap = 'wrap'; grid.style.gap = '8px';
+      clrStates.forEach(s => {
+        const pill = document.createElement('div');
+        pill.style.cssText = 'background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-family:monospace;font-size:0.82rem;';
+        pill.innerHTML = `<span style="color:var(--primary);font-weight:800;">I${s.id}</span> <span style="color:var(--text-dim);">${s.items.length} items</span>`;
+        grid.appendChild(pill);
+      });
+      content.appendChild(grid);
+    }
+    else if (step.type === 'show-cores') {
+      const info = document.createElement('div');
+      info.className = 'info-box';
+      info.innerHTML = '<strong>For each state:</strong> Core = {(prod_id, dot_pos)} — lookaheads stripped. E.g., I4 core: {(3, 1)} means production 3, dot at position 1.';
+      content.appendChild(info);
+      const grid = document.createElement('div');
+      grid.style.display = 'flex'; grid.style.flexWrap = 'wrap'; grid.style.gap = '8px'; grid.style.marginTop = '12px';
+      clrStates.forEach(s => {
+        const ck = getCoreKey(s.items);
+        const pill = document.createElement('div');
+        pill.style.cssText = 'background:var(--surface-2);border:1px solid var(--border-2);border-radius:8px;padding:10px 14px;font-family:monospace;font-size:0.78rem;';
+        pill.innerHTML = `<span style="color:var(--primary);font-weight:800;">I${s.id}</span><br><span style="color:var(--text-dim);">core: ${escHtml(ck.substring(0,30))}…</span>`;
+        grid.appendChild(pill);
+      });
+      content.appendChild(grid);
+    }
+    else if (step.type === 'show-groups') {
+      const colors = ['rgba(108,99,255,0.25)','rgba(34,197,94,0.2)','rgba(249,115,22,0.2)','rgba(168,85,247,0.2)','rgba(59,130,246,0.2)','rgba(239,68,68,0.15)'];
+      step.groups.forEach((group, gi) => {
+        const row = document.createElement('div');
+        row.className = 'merge-result-row';
+        row.style.background = colors[gi % colors.length];
+        row.innerHTML = `
+          <span class="before">${group.length > 1 ? '🔀 Merge:' : '→ Keep:'}</span>
+          ${group.map(s => `<span style="font-family:monospace;font-weight:700;color:var(--primary);">I${s.id}</span>`).join(' + ')}
+          <span class="arrow">→</span>
+          <span class="after">LALR I${idMap.get(group[0].id)}</span>
+        `;
+        content.appendChild(row);
+      });
+    }
+    else if (step.type === 'merge-group') {
+      const { group, lalrId } = step;
+      // Show before states
+      const beforeLabel = document.createElement('div');
+      beforeLabel.style.cssText = 'font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-dim);margin-bottom:8px;';
+      beforeLabel.textContent = 'Before merge:';
+      content.appendChild(beforeLabel);
+
+      group.forEach(s => {
+        const box = document.createElement('div');
+        box.className = 'merge-state-card highlighted';
+        box.innerHTML = `<div class="ms-id">CLR I${s.id}</div>` +
+          s.items.map(item => {
+            const rhs = [...item.prod.rhs]; rhs.splice(item.dot, 0, '•');
+            return `<div>[${escHtml(item.prod.lhs)} → ${escHtml(rhs.join(' '))}, <span style="color:#a855f7;">${escHtml(item.lookahead)}</span>]</div>`;
+          }).join('');
+        content.appendChild(box);
+      });
+
+      const afterLabel = document.createElement('div');
+      afterLabel.style.cssText = 'font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-dim);margin:12px 0 8px;';
+      afterLabel.textContent = 'After merge (union lookaheads):';
+      content.appendChild(afterLabel);
+
+      const lalrState = lalrStates.find(s => s.id === lalrId);
+      if (lalrState) {
+        const box = document.createElement('div');
+        box.className = 'merge-state-card merged-result';
+        box.innerHTML = `<div class="ms-id">LALR I${lalrId}</div>` +
+          lalrState.items.map(item => {
+            const rhs = [...item.prod.rhs]; rhs.splice(item.dot, 0, '•');
+            return `<div>[${escHtml(item.prod.lhs)} → ${escHtml(rhs.join(' '))}, <span style="color:#22c55e;">${escHtml(item.lookahead)}</span>]</div>`;
+          }).join('');
+        content.appendChild(box);
+      }
+    }
+    else if (step.type === 'final-lalr') {
+      const info = document.createElement('div');
+      info.className = 'info-box tip';
+      info.innerHTML = `<strong>✓ Merge complete!</strong> ${clrStates.length} CLR states → ${lalrStates.length} LALR states.`;
+      content.appendChild(info);
+
+      const grid = document.createElement('div');
+      grid.style.display = 'flex'; grid.style.flexWrap = 'wrap'; grid.style.gap = '8px'; grid.style.marginTop = '12px';
+      lalrStates.forEach(s => {
+        const pill = document.createElement('div');
+        pill.style.cssText = 'background:var(--shift-bg);border:1px solid var(--shift-border);border-radius:8px;padding:10px 14px;font-family:monospace;font-size:0.82rem;';
+        pill.innerHTML = `<span style="color:var(--shift);font-weight:800;">I${s.id}</span> <span style="color:var(--text-dim);">${s.items.length} items</span>`;
+        if (s.originalIds && s.originalIds.length > 1) {
+          pill.innerHTML += `<br><span style="font-size:0.72rem;color:var(--text-dim);">merged: ${s.originalIds.map(x => 'I'+x).join('+')}</span>`;
+        }
+        grid.appendChild(pill);
+      });
+      content.appendChild(grid);
+    }
+  }
+
+  document.getElementById('mergeAnimControls').innerHTML = buildControlsHTML('mg');
+  const mgAnim = new StepAnimator(steps, renderMergeStep);
+  mgAnim.attachControls({
+    prevBtn: document.getElementById('mgprev'),
+    nextBtn: document.getElementById('mgnext'),
+    resetBtn: document.getElementById('mgreset'),
+    playBtn: document.getElementById('mgplay'),
+    counter: document.getElementById('mgcounter'),
+    speedSelect: document.getElementById('mgspeed')
+  });
+})();
+
+/* ──────────────────────────────────────────────
+   3. SECTION 4: Build and Render LALR Table
+────────────────────────────────────────────── */
+(function buildLALRTableDisplay() {
+  const { action, goto, conflicts } = LR.buildLALRTable(lalrStates, lalrTransitions, grammar);
+
+  // Productions key
+  const prodsKeyEl = document.getElementById('lalrProdsKey');
+  grammar.productions.forEach(p => {
+    const div = document.createElement('div');
+    div.style.fontFamily = 'JetBrains Mono, monospace';
+    div.style.fontSize = '0.82rem';
+    div.style.marginBottom = '3px';
+    div.innerHTML = `<span style="color:var(--reduce);font-weight:700;">r${p.id}</span> &nbsp; ${escHtml(p.lhs)} → ${escHtml(p.rhs.join(' '))}`;
+    prodsKeyEl.appendChild(div);
+  });
+
+  const terminals = [...grammar.terminals].filter(t => t !== '$');
+  terminals.push('$');
+  const nonTerminals = [...grammar.nonTerminals].filter(nt => nt !== grammar.start);
+
+  const wrap = document.getElementById('lalrTableWrap');
+  wrap.innerHTML = '';
+  const table = document.createElement('table');
+  table.className = 'lalr-table';
+
+  const thead = document.createElement('thead');
+  const headerRow1 = document.createElement('tr');
+  headerRow1.className = 'section-header';
+  headerRow1.innerHTML = `<th rowspan="2">State</th>
+    <th colspan="${terminals.length}" style="color:var(--shift);">ACTION</th>
+    <th colspan="${nonTerminals.length}" style="color:var(--goto);">GOTO</th>`;
+  const headerRow2 = document.createElement('tr');
+  terminals.forEach(t => {
+    const th = document.createElement('th'); th.textContent = t; headerRow2.appendChild(th);
+  });
+  nonTerminals.forEach(nt => {
+    const th = document.createElement('th'); th.textContent = nt; headerRow2.appendChild(th);
+  });
+  thead.appendChild(headerRow1);
+  thead.appendChild(headerRow2);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  lalrStates.forEach(state => {
+    const tr = document.createElement('tr');
+    const sc = document.createElement('td');
+    sc.className = 'state-col'; sc.textContent = state.id; tr.appendChild(sc);
+
+    terminals.forEach(t => {
+      const td = document.createElement('td');
+      const entry = (action[state.id] || {})[t];
+      if (!entry) { td.className = 'ce'; td.textContent = '—'; }
+      else if (entry === 'acc') { td.className = 'ca'; td.textContent = 'acc'; }
+      else if (entry.startsWith('s')) { td.className = 'cs'; td.textContent = entry; }
+      else if (entry.startsWith('r')) { td.className = 'cr'; td.textContent = entry; }
+      else { td.className = 'cf'; td.textContent = entry; }
+      tr.appendChild(td);
+    });
+
+    nonTerminals.forEach(nt => {
+      const td = document.createElement('td');
+      const entry = (goto[state.id] || {})[nt];
+      if (entry !== undefined) { td.className = 'cg'; td.textContent = entry; }
+      else { td.className = 'ce'; td.textContent = '—'; }
+      tr.appendChild(td);
+    });
+
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+
+  const noteEl = document.getElementById('lalrConflictNote');
+  if (conflicts.length > 0) {
+    noteEl.innerHTML = `<div class="info-box warn"><strong>⚠ ${conflicts.length} conflict(s) detected after merging.</strong> These are reduce/reduce conflicts introduced by the merge. This grammar should not have conflicts — verify the engine output.</div>`;
+  } else {
+    noteEl.innerHTML = `<div class="info-box tip"><strong>✓ No conflicts!</strong> The LALR merge introduced no new conflicts. This grammar is LALR(1) — perfect for yacc/bison.</div>`;
+  }
+
+  window._lalrTable = { action, goto };
+  window._lalrConflicts = conflicts;
+})();
+
+/* ──────────────────────────────────────────────
+   4. SECTION 5: Render LALR State Cards
+────────────────────────────────────────────── */
+(function renderLALRStateCards() {
+  const container = document.getElementById('lalrStatesContainer');
+  container.innerHTML = '';
+
+  lalrStates.forEach(state => {
+    const completeItems = state.mergedItems ? state.mergedItems.filter(it => LR.isComplete({ prod: it.prod, dot: it.dot })) : [];
+    const transitions = lalrTransitions.filter(t => t.from === state.id);
+    const mergedFrom = state.originalIds && state.originalIds.length > 1
+      ? `Merged from CLR states: ${state.originalIds.map(x => 'I'+x).join(', ')}`
+      : state.originalIds ? `From CLR I${state.originalIds[0]}` : '';
+
+    const card = document.createElement('div');
+    card.className = 'state-card';
+    card.id = `lalr-state-${state.id}`;
+
+    card.innerHTML = `
+      <div class="state-card-header" onclick="toggleLALRCard(${state.id})">
+        <div>
+          <span class="state-card-id">I${state.id}</span>
+          <span class="state-card-summary" style="margin-left:12px;">${state.items.length} item(s) · ${completeItems.length} reduce</span>
+        </div>
+        <span class="state-card-chevron">▾</span>
+      </div>
+      <div class="state-card-body">
+        ${mergedFrom ? `<div class="state-orig-ids">↳ ${escHtml(mergedFrom)}</div>` : ''}
+        ${state.items.map(item => {
+          const rhs = [...item.prod.rhs];
+          rhs.splice(item.dot, 0, '•');
+          const complete = LR.isComplete({ prod: item.prod, dot: item.dot });
+          return `<div class="state-item-line ${complete ? 'complete' : ''}">
+            [${escHtml(item.prod.lhs)} → ${escHtml(rhs.join(' '))}, <span style="color:#22c55e;">${escHtml(item.lookahead)}</span>]
+            ${complete ? `<span style="font-size:0.75rem;margin-left:8px;color:#fdba74;">← REDUCE on {${escHtml(item.lookahead)}}</span>` : ''}
+          </div>`;
+        }).join('')}
+        ${transitions.length > 0 ? `
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+          <div style="font-size:0.78rem;font-weight:700;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Transitions</div>
+          ${transitions.map(t => {
+            const isTerm = grammar.terminals.has(t.symbol);
+            return `<div style="display:flex;gap:8px;font-size:0.82rem;margin-bottom:4px;font-family:monospace;">
+              <span style="color:${isTerm ? 'var(--shift)' : 'var(--goto)'};font-weight:700;">${escHtml(t.symbol)}</span>
+              <span style="color:var(--text-dim);">→</span>
+              <span style="color:${isTerm ? 'var(--shift)' : 'var(--goto)'};">I${t.to}</span>
+              <span style="font-size:0.78rem;color:var(--text-dim);">(${isTerm ? 'Shift' : 'Goto'})</span>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+      </div>
+    `;
+    container.appendChild(card);
+  });
+})();
+
+function toggleLALRCard(id) {
+  const card = document.getElementById(`lalr-state-${id}`);
+  if (card) card.classList.toggle('open');
+}
+
+/* ──────────────────────────────────────────────
+   5. SECTION 6: Parsing Simulation
+────────────────────────────────────────────── */
+(function setupLALRSimulation() {
+  const inputTokens = ['id', '=', 'id', '$'];
+
+  function runSim() {
+    if (!window._lalrTable) return;
+    const steps = simulateParse(window._lalrTable, inputTokens, grammar.productions, 'lr');
+
+    document.getElementById('lalrSimControls').innerHTML = buildControlsHTML('ls');
+    const tbody = document.getElementById('lalrSimTbody');
+
+    const simAnim = new StepAnimator(steps, (step, idx, total) => {
+      renderSimTable(tbody, steps, idx);
+    });
+    simAnim.attachControls({
+      prevBtn: document.getElementById('lsprev'),
+      nextBtn: document.getElementById('lsnext'),
+      resetBtn: document.getElementById('lsreset'),
+      playBtn: document.getElementById('lsplay'),
+      counter: document.getElementById('lscounter'),
+      speedSelect: document.getElementById('lsspeed')
+    });
+  }
+
+  if (window._lalrTable) runSim();
+  else setTimeout(runSim, 100);
+})();
+
+/* ──────────────────────────────────────────────
+   6. SECTION 7: State Count Summary
+────────────────────────────────────────────── */
+(function renderStateCount() {
+  const lr0Result = LR.buildLR0Collection(grammar);
+  const el = document.getElementById('stateCountSummary');
+  el.innerHTML += `
+    <div style="display:flex;gap:32px;flex-wrap:wrap;margin-top:4px;">
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">LR(0)/SLR states: </span>
+        <span style="color:var(--goto);font-weight:700;">${lr0Result.states.length}</span>
+      </div>
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">CLR states: </span>
+        <span style="color:var(--lookahead);font-weight:700;">${clrStates.length}</span>
+      </div>
+      <div style="font-family:monospace;">
+        <span style="color:var(--text-muted);">LALR states: </span>
+        <span style="color:var(--shift);font-weight:700;">${lalrStates.length}</span>
+        <span style="color:var(--text-dim);font-size:0.8rem;"> (= LR(0)/SLR count after merging)</span>
+      </div>
+    </div>
+  `;
+})();
+
+</script>
+</body>
+</html>

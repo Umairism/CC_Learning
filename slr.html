@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SLR Parsing — Compiler Construction</title>
+  <meta name="description" content="SLR(1) parsing: how FOLLOW sets resolve LR(0) conflicts, SLR table construction, and step-by-step parsing simulation.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Why Banner ── */
+    .why-banner.slr {
+      background: linear-gradient(135deg, rgba(34,197,94,0.12) 0%, rgba(59,130,246,0.10) 100%);
+      border: 1px solid rgba(34,197,94,0.35);
+      border-left: 4px solid var(--shift);
+      border-radius: 12px;
+      padding: 1.4rem 1.8rem;
+      margin-bottom: 2.5rem;
+    }
+    .why-banner.slr .why-title { font-size: 1.15rem; font-weight: 700; color: var(--shift); margin-bottom: 0.5rem; }
+    .why-banner.slr .why-row   { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.25rem 0; font-size: 0.93rem; color: var(--text-muted); }
+    .why-banner.slr .why-label { font-weight: 600; color: var(--text); white-space: nowrap; }
+
+    /* ── Dot ── */
+    .dot { color: #f97316; font-weight: 900; }
+
+    /* ── Follow step cards ── */
+    .follow-step {
+      border: 1px solid var(--border-2); border-radius: 10px;
+      padding: 1rem 1.2rem; margin-bottom: 0.8rem;
+      background: var(--surface-2); transition: all 0.3s;
+    }
+    .follow-step.active { border-color: var(--lookahead-border); background: var(--lookahead-bg); }
+    .follow-step-title { font-weight: 600; color: var(--lookahead); margin-bottom: 0.4rem; }
+    .follow-step-body  { font-size: 0.85rem; color: var(--text-muted); }
+    .follow-set-display { display: flex; gap: 0.4rem; margin-top: 0.5rem; flex-wrap: wrap; }
+    .follow-token { padding: 2px 10px; border-radius: 99px; background: var(--lookahead-bg); border: 1px solid var(--lookahead-border); color: var(--lookahead); font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+
+    /* ── State item sets ── */
+    .item-set { background: var(--surface-3); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.8rem 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.84rem; }
+    .item-set-header { font-size: 0.75rem; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.5rem; }
+    .item-row { padding: 0.25rem 0; border-bottom: 1px solid var(--border); color: var(--text-muted); }
+    .item-row:last-child { border-bottom: none; }
+    .item-row.complete { color: var(--reduce); font-weight: 600; }
+    .item-row.highlight { background: var(--conflict-bg); color: var(--conflict); border-radius: 4px; padding: 0.25rem 0.5rem; border: 1px solid var(--conflict-border); margin: 0.25rem 0; }
+    .item-la { color: var(--lookahead); font-size: 0.78rem; margin-left: 0.5rem; }
+
+    /* ── Comparison table ── */
+    .cmp-table { width: 100%; border-collapse: collapse; }
+    .cmp-table th { background: var(--surface-3); padding: 0.6rem 1rem; text-align: left; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); border-bottom: 1px solid var(--border-2); }
+    .cmp-table td { padding: 0.6rem 1rem; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+    .cmp-table tr:last-child td { border-bottom: none; }
+    .cmp-better { color: var(--shift); font-weight: 600; }
+    .cmp-worse  { color: var(--reduce); }
+    .cmp-same   { color: var(--text-dim); }
+
+    /* ── Info boxes ── */
+    .info-box { border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; font-size: 0.9rem; }
+    .info-box.info   { background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3); }
+    .info-box.tip    { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); }
+    .info-box.warn   { background: rgba(249,115,22,0.1); border: 1px solid rgba(249,115,22,0.3); }
+    .info-box.danger { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); }
+
+    /* ── Parse table ── */
+    .parse-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 0.84rem; }
+    .parse-table th { background: var(--surface-3); padding: 0.5rem 0.8rem; text-align: center; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); border-bottom: 1px solid var(--border-2); }
+    .parse-table td { padding: 0.4rem 0.8rem; border-bottom: 1px solid var(--border); text-align: center; }
+    .cell-shift   { background: var(--shift-bg);    color: var(--shift);    border: 1px solid var(--shift-border);    border-radius: 4px; font-weight: 600; }
+    .cell-reduce  { background: var(--reduce-bg);   color: var(--reduce);   border: 1px solid var(--reduce-border);   border-radius: 4px; font-weight: 600; }
+    .cell-goto    { background: var(--goto-bg);     color: var(--goto);     border: 1px solid var(--goto-border);     border-radius: 4px; font-weight: 600; }
+    .cell-accept  { background: rgba(34,197,94,0.2); color: #22c55e;        border: 1px solid rgba(34,197,94,0.4);   border-radius: 4px; font-weight: 700; }
+    .cell-conflict{ background: var(--conflict-bg); color: var(--conflict); border: 1px solid var(--conflict-border); border-radius: 4px; font-weight: 700; }
+    .table-section-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); text-align: center; padding: 0.2rem 0; border-bottom: 1px solid var(--border-2); }
+    .divider-col  { border-left: 2px solid var(--border-2); }
+
+    /* ── Sim table ── */
+    .sim-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .sim-table th { background: var(--surface-3); padding: 0.5rem 0.8rem; text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); border-bottom: 1px solid var(--border-2); }
+    .sim-table td { padding: 0.4rem 0.8rem; border-bottom: 1px solid var(--border); }
+    .sim-row { transition: background 0.2s; }
+    .sim-row.active-row { background: var(--primary-dim); border-left: 3px solid var(--primary); }
+    .sim-row.past-row   { opacity: 0.5; }
+    .stack-cell { color: var(--text-muted); }
+    .input-cell { color: var(--shift); }
+    .action-cell { font-weight: 600; }
+    .action-shift  { color: var(--shift); }
+    .action-reduce { color: var(--reduce); }
+    .action-accept { color: #22c55e; font-weight: 700; }
+    .action-error  { color: var(--conflict); }
+    .text-sm { font-size: 0.78rem; }
+    .text-dim { color: var(--text-dim); }
+
+    /* ── Pipeline ── */
+    .pipeline { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 1rem 0; }
+    .pipeline-step { padding: 0.5rem 1rem; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; font-size: 0.88rem; }
+    .pipeline-arrow { color: var(--text-dim); font-size: 1.2rem; }
+
+    /* ── SLR state cards ── */
+    .slr-state-card { border: 1px solid var(--border-2); border-radius: 10px; padding: 0.8rem 1rem; background: var(--surface-2); margin-bottom: 0.6rem; }
+    .slr-state-card.conflict-state { border-color: var(--conflict-border); background: var(--conflict-bg); }
+    .slr-state-card.reduce-state   { border-color: var(--reduce-border); background: var(--reduce-bg); }
+    .slr-state-card.accept-state   { border-color: var(--shift-border); background: var(--shift-bg); }
+    .slr-state-label { font-weight: 700; color: var(--primary); margin-bottom: 0.4rem; font-size: 0.9rem; }
+
+    /* ── Step log ── */
+    .step-log { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; max-height: 180px; overflow-y: auto; margin-top: 0.8rem; }
+    .log-entry { padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; color: var(--text-muted); }
+    .log-entry:last-child { border-bottom: none; color: var(--text); }
+    .log-shift  { color: var(--shift); }
+    .log-reduce { color: var(--reduce); }
+    .log-accept { color: #22c55e; font-weight: 700; }
+
+    /* ── Grammar box ── */
+    .grammar-box { font-family: 'JetBrains Mono', monospace; font-size: 0.92rem; background: var(--surface-3); border: 1px solid var(--border-2); border-radius: 8px; padding: 0.8rem 1rem; }
+    .grammar-box div { padding: 0.2rem 0; }
+    .nt { color: #a78bfa; font-weight: 600; }
+    .t  { color: #34d399; }
+    .arrow { color: var(--text-dim); margin: 0 0.3rem; }
+    .eps { color: var(--text-dim); font-style: italic; }
+
+    /* ── Page nav ── */
+    .page-nav { display: flex; justify-content: space-between; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+    .page-nav-btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1.2rem; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 500; transition: all 0.2s; }
+    .page-nav-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* ── Production numbering ── */
+    .prod-num { color: var(--text-dim); margin-right: 0.5rem; font-size: 0.85em; }
+
+    /* sim container */
+    .sim-container { max-height: 500px; overflow-y: auto; }
+
+    /* Rule boxes for FOLLOW computation */
+    .rule-box { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; align-items: start; padding: 0.8rem; background: var(--surface-3); border: 1px solid var(--border-2); border-radius: 8px; margin-bottom: 0.6rem; }
+    .rule-num  { font-weight: 700; color: var(--primary); font-size: 0.95rem; white-space: nowrap; }
+    .rule-text { font-size: 0.86rem; color: var(--text-muted); }
+
+    /* vs badge */
+    .vs-badge { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-3); border: 1px solid var(--border-2); font-weight: 700; font-size: 0.85rem; color: var(--text-dim); margin: 0 0.5rem; }
+
+    /* Key state box */
+    .key-state-box { border: 2px solid var(--conflict-border); border-radius: 12px; padding: 1.2rem 1.5rem; background: var(--conflict-bg); margin: 1.2rem 0; }
+    .key-state-title { font-size: 1rem; font-weight: 700; color: var(--conflict); margin-bottom: 0.8rem; }
+
+    /* Resolution demo */
+    .resolution-box { border: 2px solid; border-radius: 12px; padding: 1.2rem 1.5rem; margin: 0.8rem 0; }
+    .resolution-box.no-resolve  { border-color: var(--conflict-border); background: var(--conflict-bg); }
+    .resolution-box.yes-resolve { border-color: var(--shift-border); background: var(--shift-bg); }
+    .resolution-title { font-weight: 700; margin-bottom: 0.6rem; }
+    .no-resolve .resolution-title  { color: var(--conflict); }
+    .yes-resolve .resolution-title { color: var(--shift); }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link active">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <!-- WHY BANNER -->
+    <div class="why-banner slr">
+      <div class="why-title">✅ SLR — Fixing LR(0) with FOLLOW Sets</div>
+      <div class="why-row"><span class="why-label">Problem:</span> LR(0) reduces on <em>all</em> terminals — even ones that make no grammatical sense.</div>
+      <div class="why-row"><span class="why-label">Fix:</span> Only reduce <code>A → α</code> when the next token is in <strong>FOLLOW(A)</strong>. Fewer conflicts!</div>
+      <div class="why-row"><span class="why-label">Remaining Problem:</span> FOLLOW sets are <em>global</em> — they don't know the specific context where A was invoked.</div>
+      <div class="why-row"><span class="why-label">Fixed by:</span> <a href="clr.html" style="color:var(--primary);">CLR (next page)</a> — tracks exact per-item lookaheads, not global FOLLOW sets.</div>
+    </div>
+
+    <!-- PAGE HERO -->
+    <div class="page-hero">
+      <div class="page-badge">Parser 5 of 5</div>
+      <h1>SLR(1) Parsing</h1>
+      <p>Simple LR uses the same DFA as LR(0) but a smarter reduce strategy — restrict reductions using FOLLOW sets. See exactly where it helps, where it still fails, and why CLR is needed.</p>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 1 — Recall the LR(0) Conflict
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 1</span>
+        <h2>Recall the LR(0) Conflict</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>A Grammar That Breaks LR(0)</h3>
+        <p style="color:var(--text-muted); margin: 0.5rem 0 1rem;">Consider the classic assignment grammar used by the Dragon Book to demonstrate SLR vs CLR:</p>
+
+        <div class="card-grid" style="grid-template-columns: 1fr 1fr; gap:1.2rem;">
+          <div class="card">
+            <h4 style="margin-bottom:0.6rem;">Original Grammar</h4>
+            <div class="grammar-box">
+              <div><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">L</span> <span class="t">=</span> <span class="nt">R</span></div>
+              <div><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">R</span></div>
+              <div><span class="nt">L</span> <span class="arrow">→</span> <span class="t">*</span><span class="nt">R</span></div>
+              <div><span class="nt">L</span> <span class="arrow">→</span> <span class="t">id</span></div>
+              <div><span class="nt">R</span> <span class="arrow">→</span> <span class="nt">L</span></div>
+            </div>
+            <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.6rem;">
+              This models assignments: <code>id = id</code>, <code>*id = id</code>, <code>id = *id</code>, etc.<br>
+              <code>L</code> = lvalue (left-hand side), <code>R</code> = rvalue (right-hand side).
+            </div>
+          </div>
+          <div class="card">
+            <h4 style="margin-bottom:0.6rem;">Augmented Grammar</h4>
+            <div class="grammar-box">
+              <div><span class="prod-num">[0]</span><span class="nt" style="color:var(--primary);">S'</span> <span class="arrow">→</span> <span class="nt">S</span></div>
+              <div><span class="prod-num">[1]</span><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">L</span> <span class="t">=</span> <span class="nt">R</span></div>
+              <div><span class="prod-num">[2]</span><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">R</span></div>
+              <div><span class="prod-num">[3]</span><span class="nt">L</span> <span class="arrow">→</span> <span class="t">*</span><span class="nt">R</span></div>
+              <div><span class="prod-num">[4]</span><span class="nt">L</span> <span class="arrow">→</span> <span class="t">id</span></div>
+              <div><span class="prod-num">[5]</span><span class="nt">R</span> <span class="arrow">→</span> <span class="nt">L</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>The Conflict State: I₂</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+          After building the LR(0) DFA for this grammar, state I₂ contains items for both <code>S → L•=R</code> and <code>R → L•</code>. This creates an immediate conflict on the <code>=</code> token.
+        </p>
+
+        <div class="key-state-box">
+          <div class="key-state-title">⚠️ State I₂ — The Conflict</div>
+          <div class="item-set" style="background:transparent; border:none; padding:0;">
+            <div class="item-set-header">Items in I₂</div>
+            <div class="item-row"><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">L</span><span class="dot">•</span><span class="t">=</span><span class="nt">R</span></div>
+            <div class="item-row complete"><span class="nt">R</span> <span class="arrow">→</span> <span class="nt">L</span><span class="dot">•</span> &nbsp;&nbsp; ← COMPLETE! Reduce R → L</div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1rem;">
+            <div style="padding:0.8rem; background:var(--shift-bg); border:1px solid var(--shift-border); border-radius:8px;">
+              <div style="color:var(--shift); font-weight:600; margin-bottom:0.3rem;">SHIFT on '='</div>
+              <div style="font-size:0.82rem; color:var(--text-muted);">We want to shift <code>=</code> to continue matching <code>S → L = R</code>. This is correct for an assignment statement.</div>
+            </div>
+            <div style="padding:0.8rem; background:var(--reduce-bg); border:1px solid var(--reduce-border); border-radius:8px;">
+              <div style="color:var(--reduce); font-weight:600; margin-bottom:0.3rem;">REDUCE R → L on '='</div>
+              <div style="font-size:0.82rem; color:var(--text-muted);">LR(0) also wants to reduce <code>R → L</code> on <em>all</em> terminals including <code>=</code>. But semantically, <code>R → L</code> shouldn't happen right before <code>=</code>!</div>
+            </div>
+          </div>
+          <div class="info-box danger" style="margin-top:0.8rem;">
+            <strong>LR(0) CONFLICT:</strong> On token <code>=</code> in state I₂, we have both <span style="color:var(--shift);">Shift</span> and <span style="color:var(--reduce);">Reduce R→L</span> — LR(0) cannot decide.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 2 — FOLLOW Sets as the Key
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 2</span>
+        <h2>FOLLOW Sets — SLR's Secret Weapon</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>The Three Rules of FOLLOW</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">FOLLOW(A) = the set of terminals that can appear immediately <em>after</em> A in any valid sentential form.</p>
+
+        <div class="rule-box">
+          <div class="rule-num">Rule 1</div>
+          <div class="rule-text"><strong>$ ∈ FOLLOW(start symbol)</strong> — End-of-input can always follow the start.</div>
+        </div>
+        <div class="rule-box">
+          <div class="rule-num">Rule 2</div>
+          <div class="rule-text"><strong>A → αBβ:</strong> Add FIRST(β) \ {ε} to FOLLOW(B). Whatever can start β can appear after B.</div>
+        </div>
+        <div class="rule-box">
+          <div class="rule-num">Rule 3</div>
+          <div class="rule-text"><strong>A → αB or A → αBβ where ε ∈ FIRST(β):</strong> Add FOLLOW(A) to FOLLOW(B). If β can be empty, A's followers can also follow B.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Computing FOLLOW for S → L=R | R, L → *R | id, R → L</h3>
+        <div id="follow-controls" style="margin-bottom:1rem;"><!-- injected --></div>
+        <div id="follow-steps-display"></div>
+        <div id="follow-summary" style="margin-top:1rem;"></div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 3 — Applying SLR — The Key State
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 3</span>
+        <h2>SLR Applied to I₂ — Does It Help?</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>SLR Rule: Reduce A → α Only When Next Token ∈ FOLLOW(A)</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+          SLR says: instead of reducing on ALL terminals, only reduce when the next token is in FOLLOW(A). Let's apply this to state I₂.
+        </p>
+
+        <div style="background:var(--surface-3); border:1px solid var(--border-2); border-radius:10px; padding:1.2rem; margin-bottom:1rem;">
+          <div style="font-weight:600; margin-bottom:0.8rem; color:var(--text);">Analysis of State I₂</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+            <div>
+              <div style="font-size:0.82rem; color:var(--text-dim); margin-bottom:0.4rem;">FOLLOW(R) computed in Section 2:</div>
+              <div class="follow-set-display">
+                <span class="follow-token">=</span>
+                <span class="follow-token">$</span>
+              </div>
+              <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.6rem;">
+                Since <code>= ∈ FOLLOW(R)</code>, SLR says: reduce R → L on <code>=</code>!
+              </div>
+            </div>
+            <div>
+              <div style="font-size:0.82rem; color:var(--text-dim); margin-bottom:0.4rem;">Shift action on <code>=</code>:</div>
+              <div style="padding:0.4rem 0.8rem; background:var(--shift-bg); border:1px solid var(--shift-border); border-radius:6px; color:var(--shift); font-size:0.88rem; font-weight:600; display:inline-block;">
+                Shift = (for S → L•=R)
+              </div>
+              <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.6rem;">
+                State still wants to shift <code>=</code> to continue matching.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="resolution-box no-resolve">
+          <div class="resolution-title">❌ SLR Still Has a Conflict Here!</div>
+          <div style="font-size:0.88rem; color:var(--text-muted);">
+            On token <code>=</code>:
+            <ul style="margin: 0.5rem 0 0.5rem 1.2rem;">
+              <li>Shift (to continue <code>S → L = R</code>)</li>
+              <li>Reduce R → L (because <code>= ∈ FOLLOW(R) = {=, $}</code>)</li>
+            </ul>
+            SLR still has a shift-reduce conflict on <code>=</code> in state I₂!
+          </div>
+        </div>
+
+        <div class="info-box warn" style="margin-top:0.8rem;">
+          <strong>Why does this happen?</strong> FOLLOW(R) includes <code>=</code> because of the production <code>S → L = R</code> — after an R, we can see <code>=</code> in <em>some</em> context. But not <em>this</em> context! FOLLOW sets are global — they don't know we're specifically inside <code>S → L•=R</code>.
+        </div>
+
+        <div class="info-box tip" style="margin-top:0.8rem;">
+          <strong>CLR/LALR solution:</strong> In CLR, the item <code>[R → L•, $]</code> has lookahead <code>{$}</code> — NOT <code>{=, $}</code>. So reduce R→L only on <code>$</code>, and shift <code>=</code> without conflict. <a href="clr.html" style="color:var(--primary);">See CLR →</a>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>The Critical Difference: Global vs Per-Item Lookaheads</h3>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; margin-top:0.8rem;">
+          <div style="padding:1rem; background:var(--reduce-bg); border:1px solid var(--reduce-border); border-radius:10px;">
+            <div style="font-weight:700; color:var(--reduce); margin-bottom:0.6rem;">SLR: FOLLOW(R) = {=, $}</div>
+            <div style="font-size:0.85rem; color:var(--text-muted);">
+              Global FOLLOW — computed by looking at <em>all</em> places where R appears. Includes <code>=</code> because of <code>S → L=R</code>, even though that <code>=</code> appears <em>before</em> R, not after it in I₂'s context.
+            </div>
+            <div style="margin-top:0.6rem; font-family:'JetBrains Mono',monospace; font-size:0.8rem; color:var(--conflict);">
+              → Reduce R→L on {=, $} → CONFLICT on =
+            </div>
+          </div>
+          <div style="padding:1rem; background:var(--shift-bg); border:1px solid var(--shift-border); border-radius:10px;">
+            <div style="font-weight:700; color:var(--shift); margin-bottom:0.6rem;">CLR: Lookahead for [R→L•] = {$}</div>
+            <div style="font-size:0.85rem; color:var(--text-muted);">
+              Per-item lookahead — computed precisely for this specific item in this specific state. The only way we reach I₂ via <code>R → L•</code> is as part of <code>S → R</code>, so $ is the only valid lookahead.
+            </div>
+            <div style="margin-top:0.6rem; font-family:'JetBrains Mono',monospace; font-size:0.8rem; color:var(--shift);">
+              → Reduce R→L on {$} only → NO conflict!
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 4 — A Grammar Where SLR Does Help
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 4</span>
+        <h2>Where SLR Actually Helps: A Cleaner Grammar</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>Grammar: S → CC, C → cC | d</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+          For our familiar S→CC grammar, let's compare what LR(0) vs SLR would do in a hypothetical conflict scenario. First, let's compute FOLLOW sets.
+        </p>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.2rem;">
+          <div class="card">
+            <h4>Grammar (augmented)</h4>
+            <div class="grammar-box">
+              <div><span class="prod-num">[0]</span><span class="nt" style="color:var(--primary);">S'</span> <span class="arrow">→</span> <span class="nt">S</span></div>
+              <div><span class="prod-num">[1]</span><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">C</span><span class="nt">C</span></div>
+              <div><span class="prod-num">[2]</span><span class="nt">C</span> <span class="arrow">→</span> <span class="t">c</span><span class="nt">C</span></div>
+              <div><span class="prod-num">[3]</span><span class="nt">C</span> <span class="arrow">→</span> <span class="t">d</span></div>
+            </div>
+          </div>
+          <div class="card">
+            <h4>FOLLOW Sets</h4>
+            <div id="lr0-follow-sets"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>LR(0) vs SLR: The Reduce Difference</h3>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; margin-top:0.8rem;">
+          <div>
+            <div style="font-size:0.85rem; font-weight:600; color:var(--reduce); margin-bottom:0.6rem; text-align:center;">LR(0) State 4 (C → d•)</div>
+            <div class="item-set">
+              <div class="item-set-header">LR(0) Reduce Rule</div>
+              <div class="item-row">Reduce C → d</div>
+              <div class="item-row" style="color:var(--reduce);">On: <strong>c, d, $</strong> (ALL terminals)</div>
+            </div>
+            <div style="margin-top:0.6rem; font-size:0.82rem; color:var(--text-muted);">LR(0) reduces on every terminal — even if it doesn't make sense.</div>
+          </div>
+          <div>
+            <div style="font-size:0.85rem; font-weight:600; color:var(--shift); margin-bottom:0.6rem; text-align:center;">SLR State 4 (C → d•)</div>
+            <div class="item-set">
+              <div class="item-set-header">SLR Reduce Rule</div>
+              <div class="item-row">Reduce C → d</div>
+              <div class="item-row" style="color:var(--shift);">Only when next ∈ FOLLOW(C) = <strong>{c, d, $}</strong></div>
+            </div>
+            <div style="margin-top:0.6rem; font-size:0.82rem; color:var(--text-muted);">In this case, FOLLOW(C) = {c, d, $} = all terminals, so no difference here.</div>
+          </div>
+        </div>
+
+        <div class="info-box info" style="margin-top:1rem;">
+          <strong>For S→CC grammar:</strong> LR(0) and SLR produce the same table — FOLLOW(C) = {c, d, $} happens to be all terminals. The SLR improvement shows more clearly for grammars where FOLLOW is a proper subset of all terminals.
+        </div>
+
+        <div style="margin-top:1.2rem; padding:1rem; background:var(--surface-3); border:1px solid var(--border-2); border-radius:10px;">
+          <div style="font-weight:600; margin-bottom:0.6rem;">Concrete Example Where SLR Helps</div>
+          <div style="font-size:0.85rem; color:var(--text-muted);">
+            Suppose we have: <code>E → E+T | T</code> and <code>T → id</code>. In LR(0), state with <code>T → id•</code> would reduce on ALL terminals including <code>+</code>. But if FOLLOW(T) = {+, $}, then SLR reduces only on <code>+</code> and <code>$</code> — avoiding spurious reductions on tokens like <code>*</code> that would signal a conflict in more complex grammars.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 5 — Full SLR(1) States for S→L=R Grammar
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 5</span>
+        <h2>Full SLR Table: S → L=R | R Grammar</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>All States I₀ – I₉</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+          The DFA for the S→L=R grammar has 10 states. State I₂ is the notorious conflict state.
+        </p>
+        <div id="slr-states-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px,1fr)); gap:0.8rem;"></div>
+      </div>
+
+      <div class="card">
+        <h3>SLR Parsing Table</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">
+          Compared to LR(0), SLR restricts reduce entries to FOLLOW(A) only. The <span style="color:var(--conflict);">red cell</span> shows the remaining conflict in I₂.
+        </p>
+        <div id="slr-table-controls" style="margin-bottom:1rem;"></div>
+        <div class="table-wrapper" style="overflow-x:auto;">
+          <table class="parse-table" id="slr-table">
+            <thead>
+              <tr>
+                <th rowspan="2" style="text-align:center;">State</th>
+                <th colspan="4" class="table-section-label" style="background:var(--shift-bg); color:var(--shift);">ACTION</th>
+                <th colspan="3" class="table-section-label divider-col" style="background:var(--goto-bg); color:var(--goto);">GOTO</th>
+              </tr>
+              <tr>
+                <th style="color:var(--shift); text-align:center;">id</th>
+                <th style="color:var(--shift); text-align:center;">*</th>
+                <th style="color:var(--shift); text-align:center;">=</th>
+                <th style="color:var(--shift); text-align:center;">$</th>
+                <th style="color:var(--goto); text-align:center;" class="divider-col">S</th>
+                <th style="color:var(--goto); text-align:center;">L</th>
+                <th style="color:var(--goto); text-align:center;">R</th>
+              </tr>
+            </thead>
+            <tbody id="slr-table-body"></tbody>
+          </table>
+        </div>
+        <div class="step-log" id="slr-step-log"></div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 6 — Parsing Simulation
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 6</span>
+        <h2>Parsing Simulation: <code>id$</code></h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>Parsing a Simple Valid String</h3>
+        <p style="color:var(--text-muted); margin:0.5rem 0 1rem;">
+          Let's parse the simplest valid string: <code>id</code> followed by end-of-input. This exercises the path <code>S → R → L → id</code>. We use the S→CC grammar (which IS SLR-parseable without conflict) for a clean demonstration.
+        </p>
+
+        <div class="info-box info" style="margin-bottom:1rem;">
+          <strong>Parsing <code>ccdd$</code> with SLR:</strong> For the S→CC grammar, the SLR table is identical to the LR(0) table (FOLLOW(C) = all terminals). The power of SLR shines for grammars where restricting reduce lookaheads actually eliminates conflicts.
+        </div>
+
+        <div id="sim-controls-slr" style="margin-bottom:1rem;"><!-- injected --></div>
+        <div style="display:grid; grid-template-columns:1fr 300px; gap:1.2rem;">
+          <div>
+            <div class="sim-container">
+              <table class="sim-table">
+                <thead>
+                  <tr>
+                    <th>Stack (states)</th>
+                    <th>Remaining Input</th>
+                    <th>Action</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-tbody-slr"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:0.8rem; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">Current State</div>
+            <div id="sim-state-slr" style="padding:1.2rem; background:var(--surface-3); border:1px solid var(--border-2); border-radius:10px; min-height:160px; font-size:0.84rem;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 7 — SLR vs LR(0) Comparison
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 7</span>
+        <h2>SLR vs LR(0) — Side by Side</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <table class="cmp-table">
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>LR(0)</th>
+              <th>SLR(1)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Reduce on</strong></td>
+              <td class="cmp-worse">ALL terminals (no lookahead)</td>
+              <td class="cmp-better">FOLLOW(A) only (1-token lookahead)</td>
+            </tr>
+            <tr>
+              <td><strong>DFA states</strong></td>
+              <td class="cmp-same">Same as SLR</td>
+              <td class="cmp-same">Same as LR(0)</td>
+            </tr>
+            <tr>
+              <td><strong>Table size</strong></td>
+              <td class="cmp-same">Same as SLR</td>
+              <td class="cmp-same">Same as LR(0)</td>
+            </tr>
+            <tr>
+              <td><strong>Conflicts</strong></td>
+              <td class="cmp-worse">More conflicts</td>
+              <td class="cmp-better">Fewer conflicts (not zero)</td>
+            </tr>
+            <tr>
+              <td><strong>Grammar class</strong></td>
+              <td class="cmp-worse">LR(0) grammars (rare)</td>
+              <td class="cmp-better">SLR(1) grammars (larger class)</td>
+            </tr>
+            <tr>
+              <td><strong>Lookahead source</strong></td>
+              <td class="cmp-worse">None</td>
+              <td class="cmp-same">Global FOLLOW sets</td>
+            </tr>
+            <tr>
+              <td><strong>Lookahead accuracy</strong></td>
+              <td class="cmp-worse">N/A</td>
+              <td class="cmp-worse">Imprecise (global context)</td>
+            </tr>
+            <tr>
+              <td><strong>Implementation</strong></td>
+              <td class="cmp-better">Simplest</td>
+              <td class="cmp-better">Simple (just add FOLLOW check)</td>
+            </tr>
+            <tr>
+              <td><strong>Handles S → L=R</strong></td>
+              <td class="cmp-worse">❌ Conflict</td>
+              <td class="cmp-worse">❌ Still conflict (FOLLOW too broad)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h3>The Parser Hierarchy</h3>
+        <div style="display:flex; align-items:center; justify-content:center; gap:0; flex-wrap:wrap; margin:1.2rem 0;">
+          <div style="padding:1rem 1.5rem; background:var(--surface-3); border:2px solid var(--border-2); border-radius:12px; text-align:center;">
+            <div style="font-weight:700; color:var(--text-dim);">LR(0)</div>
+            <div style="font-size:0.75rem; color:var(--text-dim); margin-top:0.2rem;">Smallest class</div>
+          </div>
+          <div style="padding:0.3rem 0.5rem; color:var(--shift); font-size:1.4rem;">⊂</div>
+          <div style="padding:1rem 1.5rem; background:var(--shift-bg); border:2px solid var(--shift-border); border-radius:12px; text-align:center;">
+            <div style="font-weight:700; color:var(--shift);">SLR(1)</div>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">+ FOLLOW sets</div>
+          </div>
+          <div style="padding:0.3rem 0.5rem; color:var(--shift); font-size:1.4rem;">⊂</div>
+          <div style="padding:1rem 1.5rem; background:var(--lookahead-bg); border:2px solid var(--lookahead-border); border-radius:12px; text-align:center;">
+            <div style="font-weight:700; color:var(--lookahead);">LALR(1)</div>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">+ merged lookaheads</div>
+          </div>
+          <div style="padding:0.3rem 0.5rem; color:var(--shift); font-size:1.4rem;">⊂</div>
+          <div style="padding:1rem 1.5rem; background:var(--goto-bg); border:2px solid var(--goto-border); border-radius:12px; text-align:center;">
+            <div style="font-weight:700; color:var(--goto);">CLR(1)</div>
+            <div style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Exact lookaheads</div>
+          </div>
+          <div style="padding:0.3rem 0.5rem; color:var(--shift); font-size:1.4rem;">⊂</div>
+          <div style="padding:1rem 1.5rem; background:var(--surface-3); border:2px solid var(--border-2); border-radius:12px; text-align:center;">
+            <div style="font-weight:700; color:var(--text);">All Deterministic CFGs</div>
+            <div style="font-size:0.75rem; color:var(--text-dim); margin-top:0.2rem;">Largest class</div>
+          </div>
+        </div>
+        <div class="info-box tip">
+          <strong>In practice:</strong> Most real programming languages are LALR(1). Tools like Yacc, Bison, and ANTLR generate LALR parsers. CLR is theoretically more powerful but produces larger tables.
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1.2rem;">
+        <h3>Key Takeaways</h3>
+        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:1rem; margin-top:0.8rem;">
+          <div style="padding:1rem; background:var(--surface-3); border-left:3px solid var(--primary); border-radius:0 8px 8px 0;">
+            <div style="font-weight:600; color:var(--primary); margin-bottom:0.4rem;">Same DFA, Smarter Table</div>
+            <div style="font-size:0.83rem; color:var(--text-muted);">SLR uses exactly the same LR(0) item sets and DFA. The only difference is in the reduce entries of the table.</div>
+          </div>
+          <div style="padding:1rem; background:var(--surface-3); border-left:3px solid var(--shift); border-radius:0 8px 8px 0;">
+            <div style="font-weight:600; color:var(--shift); margin-bottom:0.4rem;">FOLLOW is a Global Approximation</div>
+            <div style="font-size:0.83rem; color:var(--text-muted);">FOLLOW(A) includes all tokens that could follow A anywhere in the grammar — not just in this specific state.</div>
+          </div>
+          <div style="padding:1rem; background:var(--surface-3); border-left:3px solid var(--lookahead); border-radius:0 8px 8px 0;">
+            <div style="font-weight:600; color:var(--lookahead); margin-bottom:0.4rem;">Residual Conflicts</div>
+            <div style="font-size:0.83rem; color:var(--text-muted);">When a terminal is in FOLLOW(A) AND appears as a shift in the same state, SLR still conflicts. CLR resolves this.</div>
+          </div>
+          <div style="padding:1rem; background:var(--surface-3); border-left:3px solid var(--goto); border-radius:0 8px 8px 0;">
+            <div style="font-weight:600; color:var(--goto); margin-bottom:0.4rem;">Good Enough for Many Grammars</div>
+            <div style="font-size:0.83rem; color:var(--text-muted);">Many simple grammars (especially expression grammars with unambiguous precedence) are SLR(1) — SLR is sufficient for them.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE NAV -->
+    <div class="page-nav">
+      <a href="lr0.html" class="page-nav-btn">← 7. LR(0)</a>
+      <a href="clr.html" class="page-nav-btn">9. CLR →</a>
+    </div>
+
+  </div><!-- /container -->
+</div><!-- /page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+'use strict';
+
+/* ============================================================
+   SECTION 2 — FOLLOW Computation Animation (S→L=R grammar)
+   ============================================================ */
+(function setupFollowAnim() {
+  const ctrlDiv = document.getElementById('follow-controls');
+  const dispDiv = document.getElementById('follow-steps-display');
+  const sumDiv  = document.getElementById('follow-summary');
+  if (!ctrlDiv) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('follow-');
+
+  // Grammar: S'→S, S→L=R, S→R, L→*R, L→id, R→L
+  // FIRST: S→{*,id}, L→{*,id}, R→{*,id}, S'→{*,id}
+  // FOLLOW computation steps:
+  const followSteps = [
+    {
+      title: "Initialize",
+      content: `<strong>Rule 1:</strong> $ ∈ FOLLOW(S') and since S'→S, also $ ∈ FOLLOW(S)`,
+      sets: { "S'": ["$"], S: ["$"], L: [], R: [] },
+    },
+    {
+      title: "S → L = R: Apply Rule 2",
+      content: `From <code>S → L <strong>=</strong> R</code>: the symbol after L is <code>=</code>.<br>
+        <strong>Rule 2:</strong> FIRST(= R) \ {ε} = {=} → add <code>=</code> to FOLLOW(L).`,
+      sets: { "S'": ["$"], S: ["$"], L: ["="], R: [] },
+    },
+    {
+      title: "S → L = R: R at end",
+      content: `From <code>S → L = R</code>: R is at the end of the production.<br>
+        <strong>Rule 3:</strong> FOLLOW(R) ⊇ FOLLOW(S) = {$} → add <code>$</code> to FOLLOW(R).`,
+      sets: { "S'": ["$"], S: ["$"], L: ["="], R: ["$"] },
+    },
+    {
+      title: "S → R: R at end",
+      content: `From <code>S → R</code>: R is at the end.<br>
+        <strong>Rule 3:</strong> FOLLOW(R) ⊇ FOLLOW(S) = {$} → already there (no change).`,
+      sets: { "S'": ["$"], S: ["$"], L: ["="], R: ["$"] },
+    },
+    {
+      title: "L → *R: R at end",
+      content: `From <code>L → * R</code>: R is at the end of L's production.<br>
+        <strong>Rule 3:</strong> FOLLOW(R) ⊇ FOLLOW(L) = {=} → add <code>=</code> to FOLLOW(R).`,
+      sets: { "S'": ["$"], S: ["$"], L: ["="], R: ["$", "="] },
+    },
+    {
+      title: "R → L: L at end",
+      content: `From <code>R → L</code>: L is at the end of R's production.<br>
+        <strong>Rule 3:</strong> FOLLOW(L) ⊇ FOLLOW(R) = {$, =} → add <code>$</code> to FOLLOW(L).`,
+      sets: { "S'": ["$"], S: ["$"], L: ["=", "$"], R: ["$", "="] },
+    },
+    {
+      title: "Fixed Point Reached",
+      content: `Running another iteration produces no new tokens. The FOLLOW sets are:<br><br>
+        <code>FOLLOW(S') = {$}</code><br>
+        <code>FOLLOW(S) = {$}</code><br>
+        <code>FOLLOW(L) = {=, $}</code><br>
+        <code>FOLLOW(R) = {=, $}</code>`,
+      sets: { "S'": ["$"], S: ["$"], L: ["=", "$"], R: ["=", "$"] },
+      final: true,
+    },
+  ];
+
+  const anim = new StepAnimator(followSteps.length - 1, {
+    onStep: (idx) => {
+      const step = followSteps[idx];
+      dispDiv.innerHTML = '';
+
+      // Show all steps up to idx
+      for (let i = 0; i <= idx; i++) {
+        const s = followSteps[i];
+        const card = document.createElement('div');
+        card.className = 'follow-step' + (i === idx ? ' active' : '');
+        card.innerHTML = `
+          <div class="follow-step-title">Step ${i + 1}: ${s.title}</div>
+          <div class="follow-step-body">${s.content}</div>
+          <div style="margin-top:0.7rem; display:grid; grid-template-columns:repeat(4,1fr); gap:0.5rem;">
+            ${Object.entries(s.sets).map(([sym, tokens]) => `
+              <div style="font-size:0.8rem;">
+                <div style="color:var(--text-dim); margin-bottom:0.2rem; font-weight:600;">FOLLOW(${sym})</div>
+                <div style="display:flex; gap:0.3rem; flex-wrap:wrap;">
+                  ${tokens.length > 0
+                    ? tokens.map(t => `<span class="follow-token">${t}</span>`).join('')
+                    : '<span style="color:var(--text-dim); font-size:0.78rem;">∅</span>'
+                  }
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        dispDiv.appendChild(card);
+      }
+
+      // Show summary if final
+      if (followSteps[idx].final) {
+        sumDiv.innerHTML = `
+          <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(200px,1fr)); gap:0.8rem; margin-top:1rem;">
+            ${Object.entries(followSteps[idx].sets).map(([sym, tokens]) => `
+              <div style="padding:0.8rem; background:var(--lookahead-bg); border:1px solid var(--lookahead-border); border-radius:8px;">
+                <div style="font-family:'JetBrains Mono',monospace; font-size:0.88rem; font-weight:600; color:var(--lookahead); margin-bottom:0.4rem;">FOLLOW(${sym})</div>
+                <div style="display:flex; gap:0.3rem; flex-wrap:wrap;">
+                  ${tokens.map(t => `<span class="follow-token">${t}</span>`).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else {
+        sumDiv.innerHTML = '';
+      }
+    },
+    counterEl: document.getElementById('follow-counter'),
+    playBtn: document.getElementById('follow-play'),
+    speedEl: document.getElementById('follow-speed'),
+  });
+
+  document.getElementById('follow-reset').onclick = () => { anim.reset(); sumDiv.innerHTML = ''; };
+  document.getElementById('follow-prev').onclick  = () => anim.prev();
+  document.getElementById('follow-next').onclick  = () => anim.next();
+  document.getElementById('follow-play').onclick  = () => anim.togglePlay();
+
+  anim.reset();
+})();
+
+/* ============================================================
+   SECTION 4 — FOLLOW for S→CC grammar
+   ============================================================ */
+(function renderLR0FollowSets() {
+  const div = document.getElementById('lr0-follow-sets');
+  if (!div) return;
+
+  const sets = [
+    { sym: "S'", tokens: ["$"], rule: "Rule 1: start symbol" },
+    { sym: "S",  tokens: ["$"], rule: "Rule 3: S'→S, FOLLOW(S')={$}" },
+    { sym: "C",  tokens: ["c", "d", "$"], rule: "S→CC: 1st C: FIRST(C)={c,d}; 2nd C: FOLLOW(S)={$}; C→cC: FOLLOW(C)⊇FOLLOW(C)" },
+  ];
+
+  div.innerHTML = sets.map(s => `
+    <div style="margin-bottom:0.8rem; padding:0.7rem; background:var(--surface-3); border:1px solid var(--border-2); border-radius:8px;">
+      <div style="font-family:'JetBrains Mono',monospace; font-size:0.88rem; font-weight:600; color:var(--lookahead); margin-bottom:0.3rem;">FOLLOW(${s.sym})</div>
+      <div style="display:flex; gap:0.3rem; flex-wrap:wrap; margin-bottom:0.3rem;">
+        ${s.tokens.map(t => `<span class="follow-token">${t}</span>`).join('')}
+      </div>
+      <div style="font-size:0.75rem; color:var(--text-dim);">${s.rule}</div>
+    </div>
+  `).join('');
+})();
+
+/* ============================================================
+   SECTION 5 — SLR States (S→L=R grammar)
+   ============================================================ */
+(function renderSLRStates() {
+  const grid = document.getElementById('slr-states-grid');
+  if (!grid) return;
+
+  const states = [
+    {
+      id: 0, label: 'I₀',
+      items: ["S' → •S", "S → •L=R", "S → •R", "L → •*R", "L → •id", "R → •L"],
+      complete: [], type: 'normal',
+      gotos: ["Goto(I₀,S)=I₁", "Goto(I₀,L)=I₂", "Goto(I₀,R)=I₃", "Goto(I₀,*)=I₄", "Goto(I₀,id)=I₅"],
+    },
+    {
+      id: 1, label: 'I₁',
+      items: ["S' → S•"],
+      complete: ["S' → S•"], type: 'accept',
+      gotos: [],
+    },
+    {
+      id: 2, label: 'I₂ ⚠️',
+      items: ["S → L•=R", "R → L•"],
+      complete: ["R → L•"], type: 'conflict',
+      gotos: ["Goto(I₂,=)=I₆"],
+    },
+    {
+      id: 3, label: 'I₃',
+      items: ["S → R•"],
+      complete: ["S → R•"], type: 'reduce',
+      gotos: [],
+    },
+    {
+      id: 4, label: 'I₄',
+      items: ["L → *•R", "R → •L", "L → •*R", "L → •id"],
+      complete: [], type: 'normal',
+      gotos: ["Goto(I₄,R)=I₇", "Goto(I₄,L)=I₈", "Goto(I₄,*)=I₄", "Goto(I₄,id)=I₅"],
+    },
+    {
+      id: 5, label: 'I₅',
+      items: ["L → id•"],
+      complete: ["L → id•"], type: 'reduce',
+      gotos: [],
+    },
+    {
+      id: 6, label: 'I₆',
+      items: ["S → L=•R", "R → •L", "L → •*R", "L → •id"],
+      complete: [], type: 'normal',
+      gotos: ["Goto(I₆,R)=I₉", "Goto(I₆,L)=I₂ (reuse)", "Goto(I₆,*)=I₄", "Goto(I₆,id)=I₅"],
+    },
+    {
+      id: 7, label: 'I₇',
+      items: ["L → *R•"],
+      complete: ["L → *R•"], type: 'reduce',
+      gotos: [],
+    },
+    {
+      id: 8, label: 'I₈',
+      items: ["R → L•"],
+      complete: ["R → L•"], type: 'reduce',
+      gotos: [],
+    },
+    {
+      id: 9, label: 'I₉',
+      items: ["S → L=R•"],
+      complete: ["S → L=R•"], type: 'reduce',
+      gotos: [],
+    },
+  ];
+
+  states.forEach(st => {
+    const card = document.createElement('div');
+    card.className = 'slr-state-card' +
+      (st.type === 'conflict' ? ' conflict-state' :
+       st.type === 'accept'   ? ' accept-state'   :
+       st.type === 'reduce'   ? ' reduce-state'   : '');
+
+    const typeColor = {
+      conflict: 'var(--conflict)', accept: 'var(--shift)',
+      reduce: 'var(--reduce)', normal: 'var(--text-dim)'
+    }[st.type];
+
+    const typeLabel = {
+      conflict: '⚠️ CONFLICT', accept: '✓ Accept',
+      reduce: '⬅ Reduce', normal: '▶ Shift/Goto'
+    }[st.type];
+
+    card.innerHTML = `
+      <div class="slr-state-label">${st.label} <span style="font-size:0.72rem; color:${typeColor}; margin-left:0.3rem;">${typeLabel}</span></div>
+      <div class="item-set" style="background:transparent; border:none; padding:0; margin-bottom:0.5rem;">
+        ${st.items.map(it => `
+          <div class="item-row ${st.complete.includes(it) ? 'complete' : ''}">
+            ${escHtml(it).replace(/•/g, '<span class="dot">•</span>')}
+          </div>
+        `).join('')}
+      </div>
+      ${st.gotos.length ? `
+        <div style="font-size:0.75rem; color:var(--goto); border-top:1px solid var(--border); padding-top:0.4rem; margin-top:0.4rem;">
+          ${st.gotos.map(g => `<div>${escHtml(g)}</div>`).join('')}
+        </div>
+      ` : ''}
+    `;
+    grid.appendChild(card);
+  });
+})();
+
+/* ============================================================
+   SECTION 5 — SLR Table (S→L=R grammar)
+   ============================================================ */
+(function buildSLRTable() {
+  const tbody = document.getElementById('slr-table-body');
+  const ctrlDiv = document.getElementById('slr-table-controls');
+  const logDiv = document.getElementById('slr-step-log');
+  if (!tbody) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('slrt-');
+
+  // SLR table for S'→S, S→L=R, S→R, L→*R, L→id, R→L
+  // FOLLOW: S={$}, L={=,$}, R={=,$}
+  // Note: I2 has shift-reduce conflict on '='
+  const tableData = [
+    { state:0, id:'s5', star:'s4', eq:'',   dol:'',    S:'1', L:'2', R:'3' },
+    { state:1, id:'',   star:'',   eq:'',   dol:'acc', S:'',  L:'',  R:''  },
+    { state:2, id:'',   star:'',   eq:'s6/r5',dol:'r5',S:'',  L:'',  R:''  }, // conflict!
+    { state:3, id:'',   star:'',   eq:'',   dol:'r2',  S:'',  L:'',  R:''  },
+    { state:4, id:'s5', star:'s4', eq:'',   dol:'',    S:'',  L:'8', R:'7' },
+    { state:5, id:'',   star:'',   eq:'r4', dol:'r4',  S:'',  L:'',  R:''  },
+    { state:6, id:'s5', star:'s4', eq:'',   dol:'',    S:'',  L:'2', R:'9' },
+    { state:7, id:'',   star:'',   eq:'r3', dol:'r3',  S:'',  L:'',  R:''  },
+    { state:8, id:'',   star:'',   eq:'r5', dol:'r5',  S:'',  L:'',  R:''  },
+    { state:9, id:'',   star:'',   eq:'',   dol:'r1',  S:'',  L:'',  R:''  },
+  ];
+
+  const slrSteps = [
+    "State 0: shifts on id(→I₅), *(→I₄); gotos S→1, L→2, R→3",
+    "State 1: FOLLOW(S')={$} → acc on $",
+    "State 2: ⚠️ CONFLICT! Shift = (for S→L=R) vs Reduce R→L (FOLLOW(R)∋=)",
+    "State 3: Complete S→R•, FOLLOW(S)={$}, reduce r2 on $",
+    "State 4: shifts on id(→I₅), *(→I₄); gotos L→8, R→7",
+    "State 5: Complete L→id•, FOLLOW(L)={=,$}, reduce r4 on {=,$}",
+    "State 6: shifts on id(→I₅), *(→I₄); gotos L→2, R→9",
+    "State 7: Complete L→*R•, FOLLOW(L)={=,$}, reduce r3 on {=,$}",
+    "State 8: Complete R→L•, FOLLOW(R)={=,$}, reduce r5 on {=,$}",
+    "State 9: Complete S→L=R•, FOLLOW(S)={$}, reduce r1 on $",
+  ];
+
+  const colOrder = ['id', 'star', 'eq', 'dol', 'S', 'L', 'R'];
+
+  function renderSLRTable(activeRow = -1) {
+    tbody.innerHTML = '';
+    tableData.forEach((row, ri) => {
+      const tr = document.createElement('tr');
+      if (ri === activeRow) tr.style.background = 'var(--primary-dim)';
+
+      const stateCell = document.createElement('td');
+      stateCell.style.cssText = 'font-weight:700; text-align:center; color:var(--text-dim);';
+      stateCell.textContent = row.state;
+      tr.appendChild(stateCell);
+
+      colOrder.forEach((col, ci) => {
+        const td = document.createElement('td');
+        td.style.textAlign = 'center';
+        if (ci === 4) td.className = 'divider-col';
+        const val = row[col];
+        if (val) {
+          if (val.includes('/')) {
+            td.className += ' cell-conflict';
+            td.textContent = val;
+          } else if (val === 'acc') {
+            td.className += ' cell-accept';
+            td.textContent = 'acc';
+          } else if (val.startsWith('s')) {
+            td.className += ' cell-shift';
+            td.textContent = val;
+          } else if (val.startsWith('r')) {
+            td.className += ' cell-reduce';
+            td.textContent = val;
+          } else {
+            td.className += ' cell-goto';
+            td.textContent = val;
+          }
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  const anim = new StepAnimator(slrSteps.length - 1, {
+    onStep: (idx) => {
+      renderSLRTable(idx);
+      logDiv.innerHTML = '';
+      for (let i = 0; i <= idx; i++) {
+        const entry = document.createElement('div');
+        entry.className = 'log-entry' + (i === idx ? ' log-shift' : '');
+        const isConflict = slrSteps[i].includes('CONFLICT');
+        if (isConflict) entry.style.color = 'var(--conflict)';
+        entry.textContent = `[${i + 1}] ${slrSteps[i]}`;
+        logDiv.appendChild(entry);
+      }
+      if (logDiv.lastChild) logDiv.lastChild.scrollIntoView({ block: 'nearest' });
+    },
+    counterEl: document.getElementById('slrt-counter'),
+    playBtn: document.getElementById('slrt-play'),
+    speedEl: document.getElementById('slrt-speed'),
+  });
+
+  document.getElementById('slrt-reset').onclick = () => { anim.reset(); renderSLRTable(-1); };
+  document.getElementById('slrt-prev').onclick  = () => anim.prev();
+  document.getElementById('slrt-next').onclick  = () => anim.next();
+  document.getElementById('slrt-play').onclick  = () => anim.togglePlay();
+
+  renderSLRTable(-1);
+})();
+
+/* ============================================================
+   SECTION 6 — Simulation using S→CC grammar (SLR = LR(0) for this one)
+   ============================================================ */
+(function setupSLRSimulation() {
+  const ctrlDiv = document.getElementById('sim-controls-slr');
+  const tbody = document.getElementById('sim-tbody-slr');
+  const stateDisplay = document.getElementById('sim-state-slr');
+  if (!ctrlDiv) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('simslr-');
+
+  // Use the LR0 grammar (SLR table identical for S→CC)
+  const grammar = CFG.LR0_GRAMMAR;
+  const { states, transitions } = LR.buildLR0Collection(grammar);
+
+  // Compute FOLLOW for SLR
+  const firstResult  = CFG.computeFirst(grammar);
+  const followResult = CFG.computeFollow(grammar, firstResult.sets);
+  const { action, goto: gotoTable } = LR.buildLR0Table(states, transitions, grammar, followResult.sets, 'slr');
+
+  const inputTokens = ['c', 'c', 'd', 'd', '$'];
+  const steps = simulateParse({ action, goto: gotoTable }, inputTokens, grammar.productions);
+
+  const stateItemsMap = {
+    0: ["S' → •S", "S → •CC", "C → •cC", "C → •d"],
+    1: ["S' → S•"],
+    2: ["S → C•C", "C → •cC", "C → •d"],
+    3: ["C → c•C", "C → •cC", "C → •d"],
+    4: ["C → d•"],
+    5: ["S → CC•"],
+    6: ["C → cC•"],
+  };
+
+  function getTopState(step) {
+    const parts = step.stack.trim().split(/\s+/);
+    return parseInt(parts[parts.length - 1]);
+  }
+
+  const anim = new StepAnimator(steps.length - 1, {
+    onStep: (idx) => {
+      renderSimTable(tbody, steps, idx);
+      const topState = getTopState(steps[idx]);
+      const items = stateItemsMap[topState] || [];
+
+      stateDisplay.innerHTML = `
+        <div style="font-weight:700; color:var(--primary); margin-bottom:0.5rem;">State ${topState}</div>
+        ${items.map(it => {
+          const complete = it.includes('•') && it.trimEnd().endsWith('•');
+          return `<div style="font-family:'JetBrains Mono',monospace; font-size:0.8rem; padding:0.2rem 0; color:${complete ? 'var(--reduce)' : 'var(--text-muted)'}; border-bottom:1px solid var(--border);">${it.replace(/•/g, '<span class="dot">•</span>')}</div>`;
+        }).join('')}
+        <div style="margin-top:0.6rem; font-size:0.8rem; color:var(--text-dim);">Action: <span style="color:var(--text); font-weight:600;">${steps[idx] ? steps[idx].action : ''}</span></div>
+      `;
+    },
+    counterEl: document.getElementById('simslr-counter'),
+    playBtn: document.getElementById('simslr-play'),
+    speedEl: document.getElementById('simslr-speed'),
+  });
+
+  document.getElementById('simslr-reset').onclick = () => anim.reset();
+  document.getElementById('simslr-prev').onclick  = () => anim.prev();
+  document.getElementById('simslr-next').onclick  = () => anim.next();
+  document.getElementById('simslr-play').onclick  = () => anim.togglePlay();
+
+  anim.reset();
+})();
+</script>
+</body>
+</html>

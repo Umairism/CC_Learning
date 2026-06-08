@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CFG Fundamentals — Compiler Construction</title>
+  <meta name="description"
+    content="Learn Context-Free Grammars: terminals, non-terminals, production rules, language of a grammar, and left recursion. Interactive visual guide.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── CFG Page Extra Styles ────────────────────────────────────── */
+    .four-components {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1.25rem;
+      margin: 1.5rem 0;
+    }
+
+    .component-card {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.5rem;
+      border-left: 4px solid;
+      transition: transform .2s, box-shadow .2s;
+    }
+
+    .component-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4);
+    }
+
+    .component-card.terminals {
+      border-color: #22c55e;
+    }
+
+    .component-card.nonterminals {
+      border-color: #3b82f6;
+    }
+
+    .component-card.productions {
+      border-color: #a855f7;
+    }
+
+    .component-card.start-symbol {
+      border-color: #f97316;
+    }
+
+    .component-icon {
+      font-size: 2rem;
+      margin-bottom: .75rem;
+    }
+
+    .component-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: .4rem;
+    }
+
+    .component-card.terminals .component-title {
+      color: #22c55e;
+    }
+
+    .component-card.nonterminals .component-title {
+      color: #3b82f6;
+    }
+
+    .component-card.productions .component-title {
+      color: #a855f7;
+    }
+
+    .component-card.start-symbol .component-title {
+      color: #f97316;
+    }
+
+    .component-desc {
+      font-size: .88rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .symbol-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .4rem;
+      margin-top: .7rem;
+    }
+
+    .chip {
+      padding: .2rem .6rem;
+      border-radius: 6px;
+      font-size: .78rem;
+      font-family: 'Courier New', monospace;
+      font-weight: 600;
+    }
+
+    .chip.t {
+      background: rgba(34, 197, 94, .15);
+      color: #22c55e;
+      border: 1px solid rgba(34, 197, 94, .3);
+    }
+
+    .chip.nt {
+      background: rgba(59, 130, 246, .15);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, .3);
+    }
+
+    .chip.start {
+      background: rgba(249, 115, 22, .15);
+      color: #f97316;
+      border: 1px solid rgba(249, 115, 22, .3);
+    }
+
+    /* Running Example Grammar */
+    .grammar-display {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.75rem 2rem;
+      border: 1px solid var(--border);
+      margin: 1.25rem 0;
+    }
+
+    .grammar-rule-row {
+      display: flex;
+      align-items: center;
+      padding: .5rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, .05);
+      font-family: 'Courier New', monospace;
+      font-size: 1rem;
+      gap: .5rem;
+    }
+
+    .grammar-rule-row:last-child {
+      border-bottom: none;
+    }
+
+    .rule-num {
+      color: var(--text-muted);
+      font-size: .78rem;
+      min-width: 24px;
+    }
+
+    .sym-nt {
+      color: #93c5fd;
+      font-weight: 700;
+    }
+
+    .sym-t {
+      color: #86efac;
+      font-weight: 600;
+    }
+
+    .sym-arrow {
+      color: var(--text-muted);
+      margin: 0 .4rem;
+    }
+
+    .sym-eps {
+      color: #a855f7;
+      font-style: italic;
+    }
+
+    .sym-pipe {
+      color: var(--text-muted);
+      margin: 0 .4rem;
+    }
+
+    /* Identify Symbol Section */
+    .symbol-explorer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin: 1.5rem 0;
+    }
+
+    .sym-btn {
+      background: var(--surface-2);
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      padding: .7rem 1.2rem;
+      font-family: 'Courier New', monospace;
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .2s;
+      color: var(--text);
+    }
+
+    .sym-btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .sym-btn.is-nt {
+      border-color: #3b82f6;
+      color: #93c5fd;
+    }
+
+    .sym-btn.is-t {
+      border-color: #22c55e;
+      color: #86efac;
+    }
+
+    .sym-btn.selected.is-nt {
+      background: rgba(59, 130, 246, .2);
+      box-shadow: 0 0 15px rgba(59, 130, 246, .3);
+    }
+
+    .sym-btn.selected.is-t {
+      background: rgba(34, 197, 94, .2);
+      box-shadow: 0 0 15px rgba(34, 197, 94, .3);
+    }
+
+    .sym-info-box {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      border-left: 4px solid #6c63ff;
+      margin-top: 1rem;
+      min-height: 80px;
+      transition: all .3s;
+    }
+
+    .sym-info-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: .4rem;
+    }
+
+    .sym-info-desc {
+      font-size: .9rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* Production Rules Explained */
+    .production-breakdown {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.5rem 2rem;
+      margin: 1.25rem 0;
+    }
+
+    .prod-annotated {
+      display: flex;
+      align-items: flex-start;
+      gap: 2rem;
+      flex-wrap: wrap;
+    }
+
+    .prod-formula {
+      font-family: 'Courier New', monospace;
+      font-size: 1.4rem;
+      padding: 1rem 1.5rem;
+      background: var(--surface-3);
+      border-radius: 8px;
+      white-space: nowrap;
+    }
+
+    .prod-annotations {
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .annot-row {
+      display: flex;
+      gap: .75rem;
+      margin-bottom: .6rem;
+      align-items: flex-start;
+    }
+
+    .annot-badge {
+      padding: .2rem .6rem;
+      border-radius: 5px;
+      font-size: .75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .annot-badge.lhs {
+      background: rgba(59, 130, 246, .2);
+      color: #93c5fd;
+    }
+
+    .annot-badge.rhs {
+      background: rgba(34, 197, 94, .2);
+      color: #86efac;
+    }
+
+    .annot-badge.bar {
+      background: rgba(168, 85, 247, .2);
+      color: #c084fc;
+    }
+
+    .annot-text {
+      font-size: .85rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .alt-demo {
+      background: var(--surface-3);
+      border-radius: 8px;
+      padding: 1rem 1.25rem;
+      margin-top: .75rem;
+      font-family: 'Courier New', monospace;
+    }
+
+    .alt-row {
+      display: flex;
+      gap: .5rem;
+      align-items: center;
+      margin-bottom: .4rem;
+      font-size: .95rem;
+    }
+
+    /* Language of Grammar */
+    .lang-examples {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      margin: 1.25rem 0;
+    }
+
+    @media (max-width: 600px) {
+      .lang-examples {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .lang-group {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      border-top: 3px solid;
+    }
+
+    .lang-group.in-lang {
+      border-color: #22c55e;
+    }
+
+    .lang-group.out-lang {
+      border-color: #ef4444;
+    }
+
+    .lang-group-title {
+      font-weight: 700;
+      margin-bottom: .75rem;
+      font-size: .95rem;
+    }
+
+    .lang-group.in-lang .lang-group-title {
+      color: #22c55e;
+    }
+
+    .lang-group.out-lang .lang-group-title {
+      color: #ef4444;
+    }
+
+    .lang-string {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      padding: .4rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, .05);
+      font-family: 'Courier New', monospace;
+      font-size: .9rem;
+    }
+
+    .lang-string:last-child {
+      border-bottom: none;
+    }
+
+    .lang-string .icon {
+      font-size: .9rem;
+    }
+
+    .lang-string .reason {
+      font-size: .75rem;
+      color: var(--text-muted);
+      font-family: inherit;
+    }
+
+    /* Left Recursion Section */
+    .lr-demo {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin: 1.25rem 0;
+      border: 1px solid rgba(239, 68, 68, .25);
+    }
+
+    .lr-chain {
+      display: flex;
+      flex-direction: column;
+      gap: .3rem;
+      font-family: 'Courier New', monospace;
+      font-size: .95rem;
+      padding: .75rem 0;
+    }
+
+    .lr-chain-step {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .35rem .75rem;
+      border-radius: 6px;
+    }
+
+    .lr-chain-step .step-expand {
+      color: #ef4444;
+      font-weight: 700;
+    }
+
+    .lr-chain-step .step-str {
+      flex: 1;
+    }
+
+    .lr-problem-list {
+      margin-top: .75rem;
+    }
+
+    .lr-problem-item {
+      display: flex;
+      gap: .5rem;
+      align-items: flex-start;
+      margin-bottom: .5rem;
+      font-size: .9rem;
+    }
+
+    .lr-problem-icon {
+      color: #ef4444;
+    }
+
+    /* Info box extra */
+    .info-box {
+      position: relative;
+    }
+
+    .info-box.tip {
+      border-color: #22c55e;
+    }
+
+    .info-box.tip::before {
+      background: rgba(34, 197, 94, .15);
+    }
+
+    /* === HIGHLIGHT animation for active rule === */
+    @keyframes pulse-hl {
+
+      0%,
+      100% {
+        background: rgba(249, 115, 22, .15);
+      }
+
+      50% {
+        background: rgba(249, 115, 22, .30);
+      }
+    }
+
+    .hl-rule {
+      animation: pulse-hl 1.5s infinite;
+      border-radius: 4px;
+    }
+
+    /* Formal Definition */
+    .formal-def {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.5rem 2rem;
+      border: 1px solid #6c63ff40;
+      margin: 1.25rem 0;
+    }
+
+    .formal-def .def-title {
+      color: #a78bfa;
+      font-weight: 700;
+      margin-bottom: .75rem;
+      font-size: .95rem;
+    }
+
+    .formal-line {
+      display: flex;
+      gap: 1rem;
+      align-items: baseline;
+      margin-bottom: .4rem;
+      font-size: .9rem;
+    }
+
+    .formal-symbol {
+      color: #c084fc;
+      font-family: 'Courier New', monospace;
+      min-width: 50px;
+      font-weight: 700;
+    }
+
+    .formal-desc {
+      color: var(--text-muted);
+    }
+
+    /* Two-col for production rules */
+    .rules-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      margin: 1rem 0;
+    }
+
+    @media (max-width: 640px) {
+      .rules-two-col {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .grammar-rule-row:hover {
+      background: rgba(255, 255, 255, .03);
+      border-radius: 6px;
+    }
+  </style>
+</head>
+
+<body>
+  <nav class="navbar">
+    <div class="navbar-inner">
+      <a href="index.html" class="nav-brand">CC Visual</a>
+      <a href="index.html" class="nav-link">1. Intro</a>
+      <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+      <a href="cfg.html" class="nav-link active">3. CFG</a>
+      <a href="derivations.html" class="nav-link">4. Derivations</a>
+      <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+      <a href="ll1.html" class="nav-link">6. LL(1)</a>
+      <a href="lr0.html" class="nav-link">7. LR(0)</a>
+      <a href="slr.html" class="nav-link">8. SLR</a>
+      <a href="clr.html" class="nav-link">9. CLR</a>
+      <a href="lalr.html" class="nav-link">10. LALR</a>
+      <a href="comparison.html" class="nav-link">11. Comparison</a>
+      <a href="practice.html" class="nav-link">12. Practice</a>
+    </div>
+  </nav>
+
+  <div class="page-wrapper">
+
+    <!-- ══════════════════════════════════════════════════════
+       HERO
+  ══════════════════════════════════════════════════════ -->
+    <section class="page-hero">
+      <div class="container">
+        <div class="page-badge">Chapter 3</div>
+        <h1>Context-Free Grammars</h1>
+        <p class="hero-subtitle">
+          The formal language that describes programming language syntax.
+          Learn the four components, how production rules work, and why grammars
+          define the <em>language</em> a parser recognizes.
+        </p>
+        <div class="hero-tags" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;">
+          <span class="tag-primary">Terminals &amp; Non-Terminals</span>
+          <span class="tag-shift">Production Rules</span>
+          <span class="tag-goto">Language L(G)</span>
+          <span class="tag-reduce">Left Recursion</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SECTION 1 — FOUR COMPONENTS
+  ══════════════════════════════════════════════════════ -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Section 1</span>
+          <h2>What Makes a Grammar?</h2>
+          <p>A Context-Free Grammar (CFG) is a 4-tuple G = (V, Σ, P, S).
+            Every grammar you'll ever encounter in compiler construction has exactly these four pieces.</p>
+        </div>
+
+        <div class="four-components">
+          <!-- Terminals -->
+          <div class="component-card terminals">
+            <div class="component-icon">🔵</div>
+            <div class="component-title">Terminals (Σ)</div>
+            <div class="component-desc">
+              The <strong>actual symbols</strong> of the language — the tokens that appear in source code.
+              They cannot be expanded further. The scanner produces terminals.
+            </div>
+            <div class="symbol-chips">
+              <span class="chip t">id</span>
+              <span class="chip t">+</span>
+              <span class="chip t">*</span>
+              <span class="chip t">(</span>
+              <span class="chip t">)</span>
+              <span class="chip t">$</span>
+            </div>
+          </div>
+
+          <!-- Non-Terminals -->
+          <div class="component-card nonterminals">
+            <div class="component-icon">🟣</div>
+            <div class="component-title">Non-Terminals (V)</div>
+            <div class="component-desc">
+              <strong>Abstract categories</strong> that represent syntactic constructs.
+              They appear on the left-hand side of productions and must eventually expand to terminals.
+            </div>
+            <div class="symbol-chips">
+              <span class="chip nt">E</span>
+              <span class="chip nt">E′</span>
+              <span class="chip nt">T</span>
+              <span class="chip nt">T′</span>
+              <span class="chip nt">F</span>
+            </div>
+          </div>
+
+          <!-- Production Rules -->
+          <div class="component-card productions">
+            <div class="component-icon">⚙️</div>
+            <div class="component-title">Productions (P)</div>
+            <div class="component-desc">
+              <strong>Transformation rules</strong> of the form A → α, where A is a non-terminal
+              and α is any string of terminals and non-terminals (including ε, the empty string).
+            </div>
+            <div style="margin-top:.7rem;font-family:'Courier New',monospace;font-size:.82rem;color:var(--text-muted);">
+              <div>A <span style="color:#c084fc">→</span> α</div>
+              <div>A <span style="color:#c084fc">→</span> β <span style="color:#888">| alternative</span></div>
+            </div>
+          </div>
+
+          <!-- Start Symbol -->
+          <div class="component-card start-symbol">
+            <div class="component-icon">🟠</div>
+            <div class="component-title">Start Symbol (S)</div>
+            <div class="component-desc">
+              A designated non-terminal from which <strong>every derivation begins</strong>.
+              The language of the grammar is all terminal strings derivable from S.
+            </div>
+            <div class="symbol-chips">
+              <span class="chip start">E</span>
+              <span style="font-size:.8rem;color:var(--text-muted);align-self:center;">(for our grammar)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Formal Definition -->
+        <div class="formal-def">
+          <div class="def-title">📐 Formal Definition: G = (V, Σ, P, S)</div>
+          <div class="formal-line">
+            <span class="formal-symbol">V</span>
+            <span class="formal-desc">Set of non-terminal symbols (variables): {E, E′, T, T′, F}</span>
+          </div>
+          <div class="formal-line">
+            <span class="formal-symbol">Σ</span>
+            <span class="formal-desc">Set of terminal symbols (disjoint from V): {id, +, *, (, ), $}</span>
+          </div>
+          <div class="formal-line">
+            <span class="formal-symbol">P</span>
+            <span class="formal-desc">Finite set of production rules: A → α where A ∈ V, α ∈ (V ∪ Σ)*</span>
+          </div>
+          <div class="formal-line">
+            <span class="formal-symbol">S</span>
+            <span class="formal-desc">Start symbol: S ∈ V, in our case S = E</span>
+          </div>
+        </div>
+
+        <div class="info-box info">
+          <strong>💡 Why "Context-Free"?</strong> A rule A → α can be applied <em>anywhere</em> A appears,
+          regardless of surrounding context. This is what makes CFGs more powerful than regular grammars
+          (regular expressions) but less powerful than context-sensitive grammars.
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SECTION 2 — THE RUNNING EXAMPLE
+  ══════════════════════════════════════════════════════ -->
+    <section class="section" style="background:var(--surface-1);">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Section 2</span>
+          <h2>The Running Example Grammar</h2>
+          <p>We'll use this grammar throughout the entire course. It describes arithmetic expressions
+            with addition and multiplication, handling operator precedence correctly.</p>
+        </div>
+
+        <div class="rules-two-col">
+          <!-- Ambiguous Version -->
+          <div>
+            <h3
+              style="margin-bottom:.75rem;color:var(--text-muted);font-size:.95rem;text-transform:uppercase;letter-spacing:.05em;">
+              Ambiguous Version (shows concepts)
+            </h3>
+            <div class="grammar-display">
+              <div class="grammar-rule-row">
+                <span class="rule-num">1</span>
+                <span class="sym-nt">E</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-nt">E</span>
+                <span class="sym-t"> + </span>
+                <span class="sym-nt">T</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">2</span>
+                <span class="sym-nt">E</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-nt">T</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">3</span>
+                <span class="sym-nt">T</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-nt">T</span>
+                <span class="sym-t"> * </span>
+                <span class="sym-nt">F</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">4</span>
+                <span class="sym-nt">T</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-nt">F</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">5</span>
+                <span class="sym-nt">F</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">(</span>
+                <span class="sym-nt">E</span>
+                <span class="sym-t">)</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">6</span>
+                <span class="sym-nt">F</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">id</span>
+              </div>
+            </div>
+            <div class="info-box warn" style="margin-top:.75rem;">
+              <strong>⚠️ Left Recursive!</strong> E → E + T and T → T * F are left-recursive.
+              This grammar is used for LR parsing (bottom-up).
+            </div>
+          </div>
+
+          <!-- LL(1) Version -->
+          <div>
+            <h3
+              style="margin-bottom:.75rem;color:var(--text-muted);font-size:.95rem;text-transform:uppercase;letter-spacing:.05em;">
+              LL(1) Version (left-recursion removed)
+            </h3>
+            <div class="grammar-display">
+              <div class="grammar-rule-row">
+                <span class="rule-num">1</span>
+                <span class="sym-nt">E</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-nt">T</span>
+                <span class="sym-nt">E′</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">2</span>
+                <span class="sym-nt">E′</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">+</span>
+                <span class="sym-nt">T</span>
+                <span class="sym-nt">E′</span>
+                <span class="sym-pipe"> | </span>
+                <span class="sym-eps">ε</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">3</span>
+                <span class="sym-nt">T</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-nt">F</span>
+                <span class="sym-nt">T′</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">4</span>
+                <span class="sym-nt">T′</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">*</span>
+                <span class="sym-nt">F</span>
+                <span class="sym-nt">T′</span>
+                <span class="sym-pipe"> | </span>
+                <span class="sym-eps">ε</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="rule-num">5</span>
+                <span class="sym-nt">F</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">(</span>
+                <span class="sym-nt">E</span>
+                <span class="sym-t">)</span>
+                <span class="sym-pipe"> | </span>
+                <span class="sym-t">id</span>
+              </div>
+            </div>
+            <div class="info-box tip" style="margin-top:.75rem;">
+              <strong>✅ LL(1) Ready!</strong> No left recursion. Used for top-down parsers (recursive descent, LL(1)
+              table).
+            </div>
+          </div>
+        </div>
+
+        <!-- Precedence explanation -->
+        <div class="info-box info" style="margin-top:1rem;">
+          <strong>🎯 Operator Precedence via Grammar Structure:</strong>
+          Notice that <span class="sym-nt" style="display:inline">F</span> (Factor) is nested inside
+          <span class="sym-nt" style="display:inline">T</span> (Term) which is nested inside
+          <span class="sym-nt" style="display:inline">E</span> (Expression).
+          This hierarchy enforces that <span class="sym-t" style="display:inline">*</span> binds tighter than
+          <span class="sym-t" style="display:inline">+</span> — operator precedence falls directly out of the grammar
+          structure!
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SECTION 3 — IDENTIFY THE SYMBOL (interactive)
+  ══════════════════════════════════════════════════════ -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Section 3 — Interactive</span>
+          <h2>Identify the Symbol</h2>
+          <p>Click on any symbol below to learn whether it's a terminal or non-terminal
+            and what role it plays in the grammar.</p>
+        </div>
+
+        <div class="symbol-explorer" id="symbol-explorer">
+          <!-- Filled by JS -->
+        </div>
+
+        <div class="sym-info-box" id="sym-info">
+          <div class="sym-info-title" style="color:var(--text-muted)">👆 Click a symbol above to learn about it</div>
+          <div class="sym-info-desc">Each symbol in a grammar has a specific type and role. Terminals are the actual
+            tokens; non-terminals are abstract placeholders that expand via production rules.</div>
+        </div>
+
+        <!-- Legend -->
+        <div style="display:flex;gap:1.5rem;margin-top:1.25rem;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;">
+            <span style="width:12px;height:12px;background:#3b82f6;border-radius:50%;display:inline-block;"></span>
+            Non-Terminal
+          </div>
+          <div style="display:flex;align-items:center;gap:.5rem;font-size:.85rem;">
+            <span style="width:12px;height:12px;background:#22c55e;border-radius:50%;display:inline-block;"></span>
+            Terminal
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SECTION 4 — PRODUCTION RULES EXPLAINED
+  ══════════════════════════════════════════════════════ -->
+    <section class="section" style="background:var(--surface-1);">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Section 4</span>
+          <h2>Production Rules Explained</h2>
+          <p>A production rule A → α says: "the non-terminal A can be replaced by the string α."
+            Understanding the structure of production rules is key to understanding all parsing algorithms.</p>
+        </div>
+
+        <!-- Rule Breakdown -->
+        <div class="production-breakdown">
+          <h3 style="margin-bottom:1rem;color:var(--text-muted);font-size:.9rem;text-transform:uppercase;">
+            Anatomy of a Production Rule
+          </h3>
+          <div class="prod-annotated">
+            <div class="prod-formula">
+              <span class="sym-nt">E</span>
+              <span class="sym-arrow"> → </span>
+              <span class="sym-nt">E</span>
+              <span class="sym-t"> + </span>
+              <span class="sym-nt">T</span>
+            </div>
+            <div class="prod-annotations">
+              <div class="annot-row">
+                <span class="annot-badge lhs">LHS</span>
+                <div class="annot-text">
+                  <strong>Left-hand side</strong> — ALWAYS exactly one non-terminal.
+                  This is what gets replaced. In CFGs, the LHS constraint is what makes them "context-free."
+                </div>
+              </div>
+              <div class="annot-row">
+                <span class="annot-badge rhs">RHS</span>
+                <div class="annot-text">
+                  <strong>Right-hand side</strong> — any string of terminals and non-terminals, including ε (empty).
+                  Here: E + T means "expression, then plus sign, then term."
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pipe notation -->
+        <div class="production-breakdown" style="margin-top:1rem;">
+          <h3 style="margin-bottom:1rem;color:var(--text-muted);font-size:.9rem;text-transform:uppercase;">
+            The | Notation (Alternatives)
+          </h3>
+          <div class="prod-annotated">
+            <div class="prod-annotations" style="flex:1;">
+              <div class="annot-row">
+                <span class="annot-badge bar">|</span>
+                <div class="annot-text">
+                  The vertical bar | means "or" — it separates alternative right-hand sides for the same non-terminal.
+                  It's purely shorthand notation.
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="alt-demo">
+            <div class="alt-row">
+              <span class="sym-nt">F</span>
+              <span class="sym-arrow">→</span>
+              <span class="sym-t">(</span><span class="sym-nt">E</span><span class="sym-t">)</span>
+              <span class="sym-pipe"> | </span>
+              <span class="sym-t">id</span>
+              <span style="color:var(--text-muted);font-size:.8rem;margin-left:.5rem;">← shorthand for the two rules
+                below</span>
+            </div>
+            <div style="margin-top:.5rem;padding-top:.5rem;border-top:1px solid rgba(255,255,255,.07);">
+              <div class="alt-row">
+                <span class="sym-nt">F</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">(</span><span class="sym-nt">E</span><span class="sym-t">)</span>
+                <span style="color:var(--text-muted);font-size:.8rem;margin-left:.5rem;">← Rule 1: F can be a
+                  parenthesized expression</span>
+              </div>
+              <div class="alt-row">
+                <span class="sym-nt">F</span>
+                <span class="sym-arrow">→</span>
+                <span class="sym-t">id</span>
+                <span style="color:var(--text-muted);font-size:.8rem;margin-left:.5rem;">← Rule 2: F can be a single
+                  identifier</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Epsilon rules -->
+        <div class="production-breakdown" style="margin-top:1rem;">
+          <h3 style="margin-bottom:1rem;color:var(--text-muted);font-size:.9rem;text-transform:uppercase;">
+            Epsilon (ε) Productions — The Empty String
+          </h3>
+          <div class="alt-demo">
+            <div class="alt-row">
+              <span class="sym-nt">E′</span>
+              <span class="sym-arrow">→</span>
+              <span class="sym-t">+</span>
+              <span class="sym-nt">T</span>
+              <span class="sym-nt">E′</span>
+              <span class="sym-pipe"> | </span>
+              <span class="sym-eps">ε</span>
+            </div>
+          </div>
+          <div style="margin-top:.75rem;font-size:.9rem;color:var(--text-muted);line-height:1.7;">
+            The <span class="sym-eps" style="display:inline">ε</span> (epsilon) production means
+            E′ can produce the <strong>empty string</strong> — it simply disappears from the derivation.
+            This is used to terminate the recursion. When a parser sees ε, it means "nothing more to expand here."
+          </div>
+        </div>
+
+        <div class="info-box info" style="margin-top:1.25rem;">
+          <strong>📝 Key Constraint:</strong> The left-hand side of every production rule must be
+          <em>exactly one non-terminal</em>. This is the defining feature of context-free grammars.
+          If you had rules like <code>aAb → aBb</code> (context-dependent), that would be a context-sensitive grammar.
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SECTION 5 — LANGUAGE OF A GRAMMAR
+  ══════════════════════════════════════════════════════ -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Section 5</span>
+          <h2>Language of a Grammar: L(G)</h2>
+          <p>The language defined by a grammar G is the set of all strings of terminals that can be
+            derived from the start symbol. Some strings are in L(G), some are not.</p>
+        </div>
+
+        <div class="formal-def">
+          <div class="def-title">📐 Formal Definition</div>
+          <div style="font-size:.95rem;line-height:1.8;color:var(--text-muted);">
+            L(G) = { w ∈ Σ* | S ⟹* w }
+            <div style="margin-top:.5rem;font-size:.85rem;">
+              Read as: "The language of grammar G is the set of all strings w of terminals
+              such that the start symbol S can derive w in zero or more steps."
+            </div>
+          </div>
+        </div>
+
+        <div class="lang-examples">
+          <div class="lang-group in-lang">
+            <div class="lang-group-title">✅ Strings IN L(G)</div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>id</code></span>
+              <span class="reason">— simplest expression: F→id, T→F, E→T</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>id + id</code></span>
+              <span class="reason">— addition of two identifiers</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>id * id</code></span>
+              <span class="reason">— multiplication of two identifiers</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>id + id * id</code></span>
+              <span class="reason">— mixed: * has higher precedence</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>(id + id) * id</code></span>
+              <span class="reason">— parentheses override precedence</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>(id)</code></span>
+              <span class="reason">— parenthesized single id</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✓</span>
+              <span><code>id + id + id</code></span>
+              <span class="reason">— chained addition (left-associative)</span>
+            </div>
+          </div>
+
+          <div class="lang-group out-lang">
+            <div class="lang-group-title">❌ Strings NOT in L(G)</div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code>+ id</code></span>
+              <span class="reason">— no production starts with +</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code>id id</code></span>
+              <span class="reason">— two ids with no operator</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code>* *</code></span>
+              <span class="reason">— operators without operands</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code>(id</code></span>
+              <span class="reason">— unmatched parenthesis</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code>id +</code></span>
+              <span class="reason">— trailing operator, no RHS</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code>id * + id</code></span>
+              <span class="reason">— two consecutive operators</span>
+            </div>
+            <div class="lang-string">
+              <span class="icon">✗</span>
+              <span><code></code>(empty)</span>
+              <span class="reason">— ε not derivable from E</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Derivation trace of id+id*id -->
+        <h3
+          style="margin:1.5rem 0 .75rem;font-size:1rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">
+          Derivation Trace: id + id * id ∈ L(G) (using LL(1) grammar)
+        </h3>
+        <div class="derivation-chain" id="lang-deriv">
+          <!-- filled by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SECTION 6 — LEFT RECURSION
+  ══════════════════════════════════════════════════════ -->
+    <section class="section" style="background:var(--surface-1);">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Section 6</span>
+          <h2>Left Recursion: A Top-Down Parser's Nightmare</h2>
+          <p>Left recursion occurs when a non-terminal can eventually derive a string starting with itself.
+            This is perfectly fine for LR parsers, but causes infinite loops in recursive descent (top-down) parsers.
+          </p>
+        </div>
+
+        <!-- Direct left recursion -->
+        <div class="lr-demo">
+          <h3 style="color:#ef4444;margin-bottom:.75rem;font-size:1rem;">
+            ⚠️ Direct Left Recursion: E → E + T
+          </h3>
+          <div style="font-size:.9rem;color:var(--text-muted);margin-bottom:1rem;line-height:1.6;">
+            To parse <strong>E</strong>, a top-down parser tries to match rule E → E + T.
+            So it immediately needs to parse <strong>E</strong> again — <em>before consuming any input!</em>
+            This causes infinite recursion:
+          </div>
+          <div class="lr-chain">
+            <div
+              style="padding:.3rem .75rem;font-family:'Courier New',monospace;font-size:.9rem;display:flex;gap:.5rem;align-items:center;">
+              <span style="color:#ef4444;font-weight:700;">▶</span>
+              <span>Try to parse <span class="sym-nt" style="display:inline">E</span></span>
+            </div>
+            <div
+              style="padding:.3rem .75rem 0.3rem 2rem;font-family:'Courier New',monospace;font-size:.9rem;display:flex;gap:.5rem;align-items:center;border-left:2px solid #ef444440;margin-left:1rem;">
+              <span style="color:#ef4444;font-weight:700;">▶</span>
+              <span>Apply E → E + T, need to parse <span class="sym-nt" style="display:inline">E</span> first...</span>
+            </div>
+            <div
+              style="padding:.3rem .75rem 0.3rem 2rem;font-family:'Courier New',monospace;font-size:.9rem;display:flex;gap:.5rem;align-items:center;border-left:2px solid #ef444440;margin-left:2rem;">
+              <span style="color:#ef4444;font-weight:700;">▶</span>
+              <span>Apply E → E + T, need to parse <span class="sym-nt" style="display:inline">E</span> first...</span>
+            </div>
+            <div
+              style="padding:.3rem .75rem 0.3rem 2rem;font-family:'Courier New',monospace;font-size:.9rem;display:flex;gap:.5rem;align-items:center;border-left:2px solid #ef444440;margin-left:3rem;">
+              <span style="color:#f97316;">∞</span>
+              <span style="color:#ef4444;">Stack overflow! Infinite loop!</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fix: eliminate left recursion -->
+        <div style="margin-top:1.25rem;">
+          <h3 style="margin-bottom:.75rem;font-size:1rem;color:#22c55e;">✅ The Fix: Eliminate Left Recursion</h3>
+          <p style="color:var(--text-muted);font-size:.9rem;margin-bottom:1rem;line-height:1.6;">
+            The general algorithm for eliminating direct left recursion converts A → Aα | β into
+            right-recursive form using a new non-terminal A′:
+          </p>
+
+          <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;align-items:center;">
+            <div class="grammar-display" style="margin:0;">
+              <div style="text-align:center;color:var(--text-muted);font-size:.8rem;margin-bottom:.5rem;">BEFORE
+                (left-recursive)</div>
+              <div class="grammar-rule-row">
+                <span class="sym-nt">E</span><span class="sym-arrow">→</span>
+                <span class="sym-nt">E</span><span class="sym-t"> + </span><span class="sym-nt">T</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="sym-nt">E</span><span class="sym-arrow">→</span>
+                <span class="sym-nt">T</span>
+              </div>
+            </div>
+            <div style="font-size:1.5rem;color:#6c63ff;text-align:center;">⟹</div>
+            <div class="grammar-display" style="margin:0;">
+              <div style="text-align:center;color:var(--text-muted);font-size:.8rem;margin-bottom:.5rem;">AFTER
+                (right-recursive)</div>
+              <div class="grammar-rule-row">
+                <span class="sym-nt">E</span><span class="sym-arrow">→</span>
+                <span class="sym-nt">T</span><span class="sym-nt"> E′</span>
+              </div>
+              <div class="grammar-rule-row">
+                <span class="sym-nt">E′</span><span class="sym-arrow">→</span>
+                <span class="sym-t">+</span><span class="sym-nt">T</span><span class="sym-nt"> E′</span>
+                <span class="sym-pipe"> | </span><span class="sym-eps">ε</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Indirect left recursion note -->
+        <div class="info-box warn" style="margin-top:1.25rem;">
+          <strong>⚠️ Indirect Left Recursion</strong> — More subtle: A → Bα, B → Aβ.
+          This also causes infinite loops. Elimination requires multiple steps.
+          The Dragon Book (Aho et al.) Chapter 4.3 covers the full algorithm for removing all left recursion.
+        </div>
+
+        <!-- Link to next pages -->
+        <div class="info-box tip" style="margin-top:1rem;">
+          <strong>🔗 Coming Up:</strong>
+          <ul style="margin:.5rem 0 0 1rem;color:var(--text-muted);">
+            <li>Page 4 (Derivations) — See how grammars generate parse trees</li>
+            <li>Page 5 (Recursive Descent) — Top-down parsers that require no left recursion</li>
+            <li>Page 6 (LL(1)) — Table-driven top-down parsing</li>
+            <li>Page 7+ (LR parsers) — Bottom-up parsers that handle left-recursive grammars naturally</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════
+       SUMMARY CARD
+  ══════════════════════════════════════════════════════ -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-label">Summary</span>
+          <h2>Key Takeaways</h2>
+        </div>
+        <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+          <div class="card">
+            <div style="font-size:1.5rem;margin-bottom:.5rem;">📦</div>
+            <h3 style="color:#3b82f6;margin-bottom:.4rem;">4 Components</h3>
+            <p style="font-size:.88rem;color:var(--text-muted);line-height:1.6;">
+              Every CFG has: Terminals (Σ), Non-Terminals (V), Productions (P), and Start Symbol (S).
+              Written G = (V, Σ, P, S).
+            </p>
+          </div>
+          <div class="card">
+            <div style="font-size:1.5rem;margin-bottom:.5rem;">⚙️</div>
+            <h3 style="color:#a855f7;margin-bottom:.4rem;">Production Rules</h3>
+            <p style="font-size:.88rem;color:var(--text-muted);line-height:1.6;">
+              Always of the form A → α (one NT on left).
+              The | operator provides alternatives.
+              ε means the empty string.
+            </p>
+          </div>
+          <div class="card">
+            <div style="font-size:1.5rem;margin-bottom:.5rem;">🌐</div>
+            <h3 style="color:#22c55e;margin-bottom:.4rem;">Language L(G)</h3>
+            <p style="font-size:.88rem;color:var(--text-muted);line-height:1.6;">
+              All strings of terminals derivable from the start symbol.
+              The grammar defines exactly which programs are syntactically valid.
+            </p>
+          </div>
+          <div class="card">
+            <div style="font-size:1.5rem;margin-bottom:.5rem;">⚠️</div>
+            <h3 style="color:#ef4444;margin-bottom:.4rem;">Left Recursion</h3>
+            <p style="font-size:.88rem;color:var(--text-muted);line-height:1.6;">
+              A → Aα breaks top-down parsers (infinite loop).
+              Must be eliminated for LL(1)/recursive descent.
+              LR parsers handle it naturally.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE NAV -->
+    <div class="page-nav">
+      <a href="how-parsing-thinks.html" class="page-nav-btn prev">← 2. Parsing Thinking</a>
+      <a href="derivations.html" class="page-nav-btn next">4. Derivations →</a>
+    </div>
+
+  </div><!-- /page-wrapper -->
+
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/cfg-engine.js"></script>
+  <script src="js/lr-engine.js"></script>
+  <script src="js/dfa-visualizer.js"></script>
+  <script>
+    /* ══════════════════════════════════════════════════════
+       CFG PAGE — INTERACTIVE JAVASCRIPT
+    ══════════════════════════════════════════════════════ */
+
+    // ── Symbol Explorer Data ─────────────────────────────
+    const SYMBOLS = [
+      {
+        sym: 'E', type: 'nt',
+        title: 'E — Non-Terminal (Expression)',
+        desc: 'E represents an <strong>expression</strong> — the top-level structure of arithmetic. It\'s a non-terminal because it\'s an abstract category that must expand via production rules. Every valid program starts by deriving from E (in the expression grammar).',
+        examples: ['E → E + T', 'E → T', 'E → TE′ (LL(1))']
+      },
+      {
+        sym: 'T', type: 'nt',
+        title: 'T — Non-Terminal (Term)',
+        desc: 'T represents a <strong>term</strong> — a product of factors. It\'s nested inside E to enforce that multiplication (*) has higher precedence than addition (+). T is a non-terminal; it expands via T → T*F | F.',
+        examples: ['T → T * F', 'T → F']
+      },
+      {
+        sym: 'F', type: 'nt',
+        title: 'F — Non-Terminal (Factor)',
+        desc: 'F represents a <strong>factor</strong> — the most basic unit: either a parenthesized expression or a single identifier. F is the innermost non-terminal, giving it the highest precedence.',
+        examples: ['F → (E)', 'F → id']
+      },
+      {
+        sym: 'E′', type: 'nt',
+        title: 'E′ — Non-Terminal (Expression Tail)',
+        desc: 'E′ (E-prime) is introduced when we <strong>eliminate left recursion</strong> from E → E + T. It captures "zero or more +T continuations" using right recursion and an ε production. Only appears in the LL(1) grammar.',
+        examples: ['E′ → +TE′', 'E′ → ε']
+      },
+      {
+        sym: 'T′', type: 'nt',
+        title: 'T′ — Non-Terminal (Term Tail)',
+        desc: 'T′ (T-prime) is the right-recursive tail for terms, introduced when eliminating left recursion from T → T*F. It captures "zero or more *F continuations."',
+        examples: ['T′ → *FT′', 'T′ → ε']
+      },
+      {
+        sym: '+', type: 't',
+        title: '+ — Terminal (Addition Operator)',
+        desc: 'The + sign is a <strong>terminal</strong> — an actual token produced by the scanner. It appears literally in source code. Terminals never expand; they\'re matched character by character against input.',
+        examples: ['id + id matches E + T pattern']
+      },
+      {
+        sym: '*', type: 't',
+        title: '* — Terminal (Multiplication Operator)',
+        desc: 'The * sign is a <strong>terminal</strong>. Higher precedence than + because of grammar nesting (T is inside E). The multiplication operator is matched directly when the parser consumes input.',
+        examples: ['id * id matches T * F pattern']
+      },
+      {
+        sym: '(', type: 't',
+        title: '( — Terminal (Left Parenthesis)',
+        desc: 'The left parenthesis is a <strong>terminal</strong>. It appears in the production F → (E). When a parser sees (, it knows a sub-expression is starting, and expects a matching ) after E.',
+        examples: ['(id + id) → F → (E)']
+      },
+      {
+        sym: ')', type: 't',
+        title: ') — Terminal (Right Parenthesis)',
+        desc: 'The right parenthesis is a <strong>terminal</strong>. It closes the sub-expression opened by (. Parentheses allow overriding the default precedence order.',
+        examples: ['F → (E) — ) closes the expression']
+      },
+      {
+        sym: 'id', type: 't',
+        title: 'id — Terminal (Identifier)',
+        desc: '<strong>id</strong> represents any identifier token (like a variable name: x, sum, result). It\'s a terminal because the scanner produces it directly. In a real compiler, identifiers are looked up in a symbol table.',
+        examples: ['F → id', 'Matches: x, count, result, ...']
+      },
+      {
+        sym: '$', type: 't',
+        title: '$ — Terminal (End-of-Input Marker)',
+        desc: 'The $ symbol marks the <strong>end of input</strong>. It\'s used by parsers to know when all tokens have been consumed. In FOLLOW sets, $ appears for non-terminals that can appear at the end of a sentential form.',
+        examples: ['FOLLOW(E) contains $', 'Accept state triggered by $']
+      },
+    ];
+
+    // Build symbol buttons
+    const explorer = document.getElementById('symbol-explorer');
+    const infoBox = document.getElementById('sym-info');
+
+    SYMBOLS.forEach((s, i) => {
+      const btn = document.createElement('button');
+      btn.className = `sym-btn is-${s.type}`;
+      btn.textContent = s.sym;
+      btn.title = s.type === 'nt' ? 'Non-Terminal' : 'Terminal';
+      btn.addEventListener('click', () => {
+        // deselect all
+        document.querySelectorAll('.sym-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+
+        const color = s.type === 'nt' ? '#93c5fd' : '#86efac';
+        const badge = s.type === 'nt'
+          ? '<span style="background:rgba(59,130,246,.2);color:#93c5fd;padding:.1rem .5rem;border-radius:4px;font-size:.78rem;font-weight:700;">NON-TERMINAL</span>'
+          : '<span style="background:rgba(34,197,94,.2);color:#86efac;padding:.1rem .5rem;border-radius:4px;font-size:.78rem;font-weight:700;">TERMINAL</span>';
+
+        infoBox.style.borderColor = s.type === 'nt' ? '#3b82f6' : '#22c55e';
+        infoBox.innerHTML = `
+      <div class="sym-info-title" style="color:${color};display:flex;align-items:center;gap:.5rem;">
+        <code style="font-size:1.1rem;">${s.sym}</code> ${badge}
+        <span style="font-size:.9rem;font-weight:400;color:var(--text);">${s.title.split('—')[1].trim()}</span>
+      </div>
+      <div class="sym-info-desc">${s.desc}</div>
+      ${s.examples ? `<div style="margin-top:.6rem;display:flex;flex-wrap:wrap;gap:.4rem;">
+        ${s.examples.map(e => `<span style="font-family:'Courier New',monospace;font-size:.78rem;background:var(--surface-3);padding:.2rem .5rem;border-radius:4px;color:var(--text-muted);">${e}</span>`).join('')}
+      </div>` : ''}
+    `;
+      });
+      explorer.appendChild(btn);
+    });
+
+
+    // ── Derivation Trace ──────────────────────────────────
+    const DERIV_STEPS = [
+      { str: '<span class="sym-nt" style="display:inline">E</span>', rule: 'Start: derive from E', expanding: 'E' },
+      { str: '<span class="sym-nt" style="display:inline">T</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'E → TE′', expanding: 'E' },
+      { str: '<span class="sym-nt" style="display:inline">F</span> <span class="sym-nt" style="display:inline">T′</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'T → FT′', expanding: 'T' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-nt" style="display:inline">T′</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'F → id', expanding: 'F' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'T′ → ε', expanding: 'T′' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-nt" style="display:inline">T</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'E′ → +TE′', expanding: 'E′' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-nt" style="display:inline">F</span> <span class="sym-nt" style="display:inline">T′</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'T → FT′', expanding: 'T' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-nt" style="display:inline">T′</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'F → id', expanding: 'F' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">*</span> <span class="sym-nt" style="display:inline">F</span> <span class="sym-nt" style="display:inline">T′</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'T′ → *FT′', expanding: 'T′' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">*</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-nt" style="display:inline">T′</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'F → id', expanding: 'F' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">*</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-nt" style="display:inline">E′</span>', rule: 'T′ → ε', expanding: 'T′' },
+      { str: '<span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">+</span> <span class="sym-t" style="display:inline">id</span> <span class="sym-t" style="display:inline">*</span> <span class="sym-t" style="display:inline">id</span>', rule: 'E′ → ε  ✓ Done!', expanding: 'E′', final: true },
+    ];
+
+    const derivContainer = document.getElementById('lang-deriv');
+    DERIV_STEPS.forEach((step, i) => {
+      const div = document.createElement('div');
+      div.className = 'deriv-step';
+      div.style.cssText = 'display:flex;align-items:center;gap:1rem;padding:.5rem .75rem;border-radius:6px;margin-bottom:.2rem;' +
+        (step.final ? 'background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);' : '');
+      div.innerHTML = `
+    <span style="color:var(--text-muted);font-size:.78rem;min-width:20px;text-align:right;">${i}</span>
+    <span class="deriv-str" style="font-family:'Courier New',monospace;flex:1;font-size:.9rem;">${step.str}</span>
+    <span class="deriv-rule" style="font-size:.78rem;color:${step.final ? '#22c55e' : '#a855f7'};min-width:120px;">${step.rule}</span>
+  `;
+      derivContainer.appendChild(div);
+    });
+  </script>
+</body>
+
+</html>

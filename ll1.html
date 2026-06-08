@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LL(1) Predictive Parsing — Compiler Construction</title>
+  <meta name="description" content="Learn LL(1) predictive parsing: FIRST and FOLLOW set computation, LL(1) table construction, and stack simulation with full animation.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Sets Grid ── */
+    .sets-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 900px) { .sets-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 600px) { .sets-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .set-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      transition: all 0.3s ease;
+    }
+    .set-card.highlight {
+      border-color: var(--primary);
+      background: var(--primary-dim);
+      box-shadow: 0 0 14px var(--primary-glow);
+      transform: scale(1.03);
+    }
+    .set-card .set-name {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .set-card .set-values {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .set-token {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .set-token.terminal  { background: var(--shift-bg);   color: var(--shift);   border: 1px solid var(--shift-border); }
+    .set-token.epsilon   { background: var(--surface-3);  color: var(--text-dim); border: 1px solid var(--border-2); }
+    .set-token.dollar    { background: var(--reduce-bg);  color: var(--reduce);  border: 1px solid var(--reduce-border); }
+    .set-token.new-add   { animation: popIn 0.4s ease; }
+
+    @keyframes popIn {
+      0%   { transform: scale(0.6); opacity: 0; }
+      70%  { transform: scale(1.15); }
+      100% { transform: scale(1);   opacity: 1; }
+    }
+
+    /* ── Rule Explanation Box ── */
+    .rule-step-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      margin-top: 12px;
+      font-size: 0.88rem;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      min-height: 52px;
+      transition: border-color 0.3s ease;
+    }
+    .rule-step-box.rule-first  { border-left-color: var(--shift); }
+    .rule-step-box.rule-follow { border-left-color: var(--reduce); }
+    .rule-step-box.rule-table  { border-left-color: var(--primary); }
+
+    /* ── Step Log ── */
+    .step-log {
+      background: var(--code-bg);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .log-entry {
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .log-entry:last-child { border-bottom: none; }
+    .log-entry.log-first  { color: var(--shift); }
+    .log-entry.log-follow { color: var(--reduce); }
+    .log-entry.log-table  { color: var(--primary); }
+    .log-entry.log-iter   { color: var(--text-dim); font-style: italic; }
+
+    /* ── LL1 Table Extra Styles ── */
+    .parse-table .nt-col {
+      color: var(--text);
+      font-weight: 700;
+      background: var(--surface-2);
+      border-right: 2px solid var(--border-2);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .parse-table .cell-ll1 {
+      font-size: 0.78rem;
+      color: var(--primary);
+      background: var(--primary-dim);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .parse-table .cell-ll1-eps {
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      background: var(--surface-2);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Iteration marker ── */
+    .iter-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: var(--surface-3);
+      color: var(--text-dim);
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      border: 1px solid var(--border-2);
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    /* ── Follow rules cards ── */
+    .follow-rules {
+      display: grid;
+      grid-template-columns: repeat(3,1fr);
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    @media(max-width:700px){.follow-rules{grid-template-columns:1fr;}}
+    .follow-rule-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+    .follow-rule-card .rule-num {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: var(--primary-dim);
+      border: 1px solid var(--primary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.78rem; font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+
+    /* ── LL1 Table step animation ── */
+    .cell-inserting {
+      animation: insertPulse 0.6s ease;
+    }
+    @keyframes insertPulse {
+      0%   { background: rgba(108,99,255,0.5); }
+      100% { background: var(--primary-dim); }
+    }
+
+    /* ── Comparison vs Recursive Descent ── */
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    .compare-table th {
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-weight: 700;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border-2);
+      text-align: left;
+    }
+    .compare-table td {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-muted);
+      vertical-align: top;
+    }
+    .compare-table tr:hover td { background: rgba(255,255,255,0.02); }
+    .compare-table .cell-good { color: var(--shift); }
+    .compare-table .cell-bad  { color: var(--conflict); }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════
+     NAVBAR
+═══════════════════════════════════════════ -->
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link active">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+
+<!-- ═══════════════════════════════════════════
+     HERO
+═══════════════════════════════════════════ -->
+<div class="page-hero">
+  <div class="container">
+    <div class="page-badge">Chapter 6</div>
+    <h1>LL(1) Predictive Parsing</h1>
+    <p style="max-width:650px;margin:16px auto 0;font-size:1.05rem;color:var(--text-muted);">
+      Replace manual lookahead logic with a <em>parsing table</em>. One table entry tells you exactly
+      which production to apply — no guessing, no backtracking.
+    </p>
+    <div style="display:flex;gap:12px;justify-content:center;margin-top:20px;flex-wrap:wrap;">
+      <span class="tag-primary" style="font-size:0.9rem;padding:8px 16px;">L = Left-to-right scan</span>
+      <span class="tag-primary" style="font-size:0.9rem;padding:8px 16px;">L = Leftmost derivation</span>
+      <span class="tag-primary" style="font-size:0.9rem;padding:8px 16px;">1 = One symbol lookahead</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 1 — WHY LL(1)?
+═══════════════════════════════════════════ -->
+<section class="section" id="why-ll1">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">Section 1</span>
+      <h2>Why LL(1)?</h2>
+      <p>Recursive descent works but has a problem — each function needs hand-written lookahead logic. LL(1) automates this.</p>
+    </div>
+
+    <div style="margin-bottom:24px;">
+      <div class="table-wrapper">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>Recursive Descent</th>
+              <th>LL(1) Predictive</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Lookahead logic</strong></td>
+              <td class="cell-bad">Hand-written in every function</td>
+              <td class="cell-good">Automatically derived from grammar</td>
+            </tr>
+            <tr>
+              <td><strong>Decision mechanism</strong></td>
+              <td class="cell-bad"><code>if(peek()=='+')</code> scattered everywhere</td>
+              <td class="cell-good">Single table lookup: M[NT, terminal]</td>
+            </tr>
+            <tr>
+              <td><strong>Stack management</strong></td>
+              <td class="cell-bad">Implicit (call stack)</td>
+              <td class="cell-good">Explicit (you control the stack)</td>
+            </tr>
+            <tr>
+              <td><strong>Automation</strong></td>
+              <td class="cell-bad">Must write parser by hand</td>
+              <td class="cell-good">Parser can be generated from grammar</td>
+            </tr>
+            <tr>
+              <td><strong>Conflicts detectable?</strong></td>
+              <td class="cell-bad">No — silent ambiguities</td>
+              <td class="cell-good">Yes — duplicate table entries are conflicts</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card-grid" style="grid-template-columns:repeat(3,1fr);">
+      <div class="card">
+        <div style="font-size:2rem;margin-bottom:10px;">📋</div>
+        <h4>The Parsing Table M</h4>
+        <p><code>M[A, a]</code> tells us which production to use when <span class="sym-nt">A</span> is on top of the stack and <span class="sym-t">a</span> is the current input token.</p>
+      </div>
+      <div class="card">
+        <div style="font-size:2rem;margin-bottom:10px;">🔑</div>
+        <h4>Built From FIRST + FOLLOW</h4>
+        <p>The table entries are derived from two fundamental sets: FIRST (what a string can start with) and FOLLOW (what can follow a non-terminal).</p>
+      </div>
+      <div class="card">
+        <div style="font-size:2rem;margin-bottom:10px;">⚡</div>
+        <h4>Linear Time Parsing</h4>
+        <p>With the table built, parsing is O(n) — each input token is consumed exactly once, and each stack operation is O(1) table lookup.</p>
+      </div>
+    </div>
+
+    <div class="info-box info" style="margin-top:24px;">
+      <strong>The Grammar We'll Use:</strong><br>
+      <span class="sym-nt">E</span> → <span class="sym-nt">T</span> <span class="sym-nt">E'</span> &nbsp;&nbsp;
+      <span class="sym-nt">E'</span> → <span class="sym-t">+</span> <span class="sym-nt">T</span> <span class="sym-nt">E'</span> | ε &nbsp;&nbsp;
+      <span class="sym-nt">T</span> → <span class="sym-nt">F</span> <span class="sym-nt">T'</span> &nbsp;&nbsp;
+      <span class="sym-nt">T'</span> → <span class="sym-t">*</span> <span class="sym-nt">F</span> <span class="sym-nt">T'</span> | ε &nbsp;&nbsp;
+      <span class="sym-nt">F</span> → <span class="sym-t">(</span><span class="sym-nt">E</span><span class="sym-t">)</span> | <span class="sym-t">id</span>
+      <br><br>This is the left-recursion-free expression grammar from Chapter 5.
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 2 — FIRST SETS
+═══════════════════════════════════════════ -->
+<section class="section" id="first-sets" style="background:var(--bg-2);">
+  <div class="container-wide">
+    <div class="section-header">
+      <span class="section-label">Section 2</span>
+      <h2>FIRST Set Computation</h2>
+      <p>FIRST(α) = all terminals that can appear as the first symbol of any string derived from α.</p>
+    </div>
+
+    <div class="info-box tip" style="margin-bottom:24px;">
+      <strong>Definition:</strong> FIRST(X) for a symbol X is:
+      <ul style="margin:8px 0 0 20px;color:var(--text-muted);line-height:2;">
+        <li>If X is a <strong>terminal</strong>: FIRST(X) = {X}</li>
+        <li>If X → ε: add ε to FIRST(X)</li>
+        <li>If X → Y₁Y₂…Yₙ: add FIRST(Y₁)–{ε}. If ε ∈ FIRST(Y₁), add FIRST(Y₂)–{ε}, etc.</li>
+        <li>If all Yᵢ can derive ε, add ε to FIRST(X)</li>
+      </ul>
+    </div>
+
+    <div class="sim-container">
+      <div class="anim-controls" id="first-controls-html"></div>
+      <div style="padding:20px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;">
+          <!-- Sets display -->
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">FIRST Sets (current state)</div>
+            <div class="sets-grid" id="first-sets-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+          </div>
+          <!-- Current step explanation -->
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Current Rule Being Applied</div>
+            <div class="rule-step-box rule-first" id="first-step-desc">Press <strong>Next</strong> to begin computing FIRST sets step by step.</div>
+            <div style="margin-top:16px;">
+              <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:8px;">Step Log</div>
+              <div class="step-log" id="first-step-log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:28px;">
+      <h3 style="margin-bottom:16px;">✅ Final FIRST Sets</h3>
+      <div class="sets-grid">
+        <div class="set-card">
+          <div class="set-name">FIRST(E)</div>
+          <div class="set-values">
+            <span class="set-token terminal">id</span>
+            <span class="set-token terminal">(</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FIRST(E')</div>
+          <div class="set-values">
+            <span class="set-token terminal">+</span>
+            <span class="set-token epsilon">ε</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FIRST(T)</div>
+          <div class="set-values">
+            <span class="set-token terminal">id</span>
+            <span class="set-token terminal">(</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FIRST(T')</div>
+          <div class="set-values">
+            <span class="set-token terminal">*</span>
+            <span class="set-token epsilon">ε</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FIRST(F)</div>
+          <div class="set-values">
+            <span class="set-token terminal">id</span>
+            <span class="set-token terminal">(</span>
+          </div>
+        </div>
+      </div>
+      <div class="info-box tip" style="margin-top:16px;">
+        Notice that FIRST(E) = FIRST(T) = FIRST(F) = {id, (} — because every expression ultimately starts with a factor, and factors start with either <code>id</code> or <code>(</code>.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 3 — FOLLOW SETS
+═══════════════════════════════════════════ -->
+<section class="section" id="follow-sets">
+  <div class="container-wide">
+    <div class="section-header">
+      <span class="section-label">Section 3</span>
+      <h2>FOLLOW Set Computation</h2>
+      <p>FOLLOW(A) = all terminals that can appear <em>immediately after</em> A in any sentential form.</p>
+    </div>
+
+    <div class="follow-rules">
+      <div class="follow-rule-card">
+        <div class="rule-num">1</div>
+        <h4 style="margin-bottom:6px;font-size:0.95rem;">Start Symbol Rule</h4>
+        <p style="font-size:0.85rem;">$ ∈ FOLLOW(S) where S is the start symbol. The end-of-input marker always follows the start.</p>
+        <div style="background:var(--code-bg);padding:8px 10px;border-radius:6px;font-family:monospace;font-size:0.8rem;color:var(--reduce);margin-top:8px;">
+          $ ∈ FOLLOW(E)
+        </div>
+      </div>
+      <div class="follow-rule-card">
+        <div class="rule-num">2</div>
+        <h4 style="margin-bottom:6px;font-size:0.95rem;">If A → αBβ</h4>
+        <p style="font-size:0.85rem;">Add FIRST(β) – {ε} to FOLLOW(B). Whatever can begin β can immediately follow B.</p>
+        <div style="background:var(--code-bg);padding:8px 10px;border-radius:6px;font-family:monospace;font-size:0.8rem;color:var(--reduce);margin-top:8px;">
+          E → TE' ⟹ FIRST(E')–{ε} ⊆ FOLLOW(T)
+        </div>
+      </div>
+      <div class="follow-rule-card">
+        <div class="rule-num">3</div>
+        <h4 style="margin-bottom:6px;font-size:0.95rem;">If A → αB or ε ∈ FIRST(β)</h4>
+        <p style="font-size:0.85rem;">Add FOLLOW(A) to FOLLOW(B). If β can vanish, what follows A can also follow B.</p>
+        <div style="background:var(--code-bg);padding:8px 10px;border-radius:6px;font-family:monospace;font-size:0.8rem;color:var(--reduce);margin-top:8px;">
+          E → TE' ⟹ FOLLOW(E) ⊆ FOLLOW(E')
+        </div>
+      </div>
+    </div>
+
+    <div class="sim-container">
+      <div class="anim-controls" id="follow-controls-html"></div>
+      <div style="padding:20px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start;">
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">FOLLOW Sets (current state)</div>
+            <div class="sets-grid" id="follow-sets-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+          </div>
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Current Rule Being Applied</div>
+            <div class="rule-step-box rule-follow" id="follow-step-desc">Press <strong>Next</strong> to begin computing FOLLOW sets step by step.</div>
+            <div style="margin-top:16px;">
+              <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:8px;">Step Log</div>
+              <div class="step-log" id="follow-step-log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:28px;">
+      <h3 style="margin-bottom:16px;">✅ Final FOLLOW Sets</h3>
+      <div class="sets-grid">
+        <div class="set-card">
+          <div class="set-name">FOLLOW(E)</div>
+          <div class="set-values">
+            <span class="set-token terminal">)</span>
+            <span class="set-token dollar">$</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FOLLOW(E')</div>
+          <div class="set-values">
+            <span class="set-token terminal">)</span>
+            <span class="set-token dollar">$</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FOLLOW(T)</div>
+          <div class="set-values">
+            <span class="set-token terminal">+</span>
+            <span class="set-token terminal">)</span>
+            <span class="set-token dollar">$</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FOLLOW(T')</div>
+          <div class="set-values">
+            <span class="set-token terminal">+</span>
+            <span class="set-token terminal">)</span>
+            <span class="set-token dollar">$</span>
+          </div>
+        </div>
+        <div class="set-card">
+          <div class="set-name">FOLLOW(F)</div>
+          <div class="set-values">
+            <span class="set-token terminal">*</span>
+            <span class="set-token terminal">+</span>
+            <span class="set-token terminal">)</span>
+            <span class="set-token dollar">$</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 4 — LL(1) TABLE CONSTRUCTION
+═══════════════════════════════════════════ -->
+<section class="section" id="table-construction" style="background:var(--bg-2);">
+  <div class="container-wide">
+    <div class="section-header">
+      <span class="section-label">Section 4</span>
+      <h2>LL(1) Table Construction</h2>
+      <p>For each production, determine which table cells to fill using FIRST and FOLLOW sets.</p>
+    </div>
+
+    <div class="info-box info" style="margin-bottom:24px;">
+      <strong>Algorithm: For each production A → α</strong>
+      <ol style="margin:8px 0 0 20px;color:var(--text-muted);line-height:2;">
+        <li>For each terminal <code>a</code> in FIRST(α): set M[A, a] = A → α</li>
+        <li>If ε ∈ FIRST(α): for each terminal <code>b</code> in FOLLOW(A): set M[A, b] = A → α</li>
+        <li>If ε ∈ FIRST(α) and $ ∈ FOLLOW(A): set M[A, $] = A → α</li>
+      </ol>
+    </div>
+
+    <div class="sim-container">
+      <div class="anim-controls" id="table-controls-html"></div>
+      <div style="padding:20px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+          <!-- Animated table -->
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Parsing Table M (being filled)</div>
+            <div class="table-wrapper">
+              <table class="parse-table" id="ll1-build-table">
+                <thead>
+                  <tr>
+                    <th></th>
+                    <th class="section-action">id</th>
+                    <th class="section-action">+</th>
+                    <th class="section-action">*</th>
+                    <th class="section-action">(</th>
+                    <th class="section-action">)</th>
+                    <th class="section-action">$</th>
+                  </tr>
+                </thead>
+                <tbody id="ll1-build-tbody">
+                  <tr><td class="nt-col">E</td><td id="b-E-id"></td><td id="b-E-plus"></td><td id="b-E-star"></td><td id="b-E-lp"></td><td id="b-E-rp"></td><td id="b-E-dollar"></td></tr>
+                  <tr><td class="nt-col">E'</td><td id="b-Ep-id"></td><td id="b-Ep-plus"></td><td id="b-Ep-star"></td><td id="b-Ep-lp"></td><td id="b-Ep-rp"></td><td id="b-Ep-dollar"></td></tr>
+                  <tr><td class="nt-col">T</td><td id="b-T-id"></td><td id="b-T-plus"></td><td id="b-T-star"></td><td id="b-T-lp"></td><td id="b-T-rp"></td><td id="b-T-dollar"></td></tr>
+                  <tr><td class="nt-col">T'</td><td id="b-Tp-id"></td><td id="b-Tp-plus"></td><td id="b-Tp-star"></td><td id="b-Tp-lp"></td><td id="b-Tp-rp"></td><td id="b-Tp-dollar"></td></tr>
+                  <tr><td class="nt-col">F</td><td id="b-F-id"></td><td id="b-F-plus"></td><td id="b-F-star"></td><td id="b-F-lp"></td><td id="b-F-rp"></td><td id="b-F-dollar"></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <!-- Step explanation -->
+          <div>
+            <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:12px;">Insertion Reason</div>
+            <div class="rule-step-box rule-table" id="table-step-desc">Press <strong>Next</strong> to begin filling the LL(1) table.</div>
+            <div style="margin-top:16px;">
+              <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:8px;">Insertions Log</div>
+              <div class="step-log" id="table-step-log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 5 — FINAL LL(1) TABLE
+═══════════════════════════════════════════ -->
+<section class="section" id="ll1-table">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">Section 5</span>
+      <h2>Complete LL(1) Parsing Table</h2>
+      <p>The finished table used by the predictive parser during simulation.</p>
+    </div>
+
+    <div class="table-wrapper">
+      <table class="parse-table">
+        <thead>
+          <tr>
+            <th style="text-align:left;padding-left:20px;">NT \ Terminal</th>
+            <th class="section-action">id</th>
+            <th class="section-action">+</th>
+            <th class="section-action">*</th>
+            <th class="section-action">(</th>
+            <th class="section-action">)</th>
+            <th class="section-action">$</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="nt-col">E</td>
+            <td class="cell-ll1">E→TE'</td>
+            <td></td>
+            <td></td>
+            <td class="cell-ll1">E→TE'</td>
+            <td></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="nt-col">E'</td>
+            <td></td>
+            <td class="cell-ll1">E'→+TE'</td>
+            <td></td>
+            <td></td>
+            <td class="cell-ll1-eps">E'→ε</td>
+            <td class="cell-ll1-eps">E'→ε</td>
+          </tr>
+          <tr>
+            <td class="nt-col">T</td>
+            <td class="cell-ll1">T→FT'</td>
+            <td></td>
+            <td></td>
+            <td class="cell-ll1">T→FT'</td>
+            <td></td>
+            <td></td>
+          </tr>
+          <tr>
+            <td class="nt-col">T'</td>
+            <td></td>
+            <td class="cell-ll1-eps">T'→ε</td>
+            <td class="cell-ll1">T'→*FT'</td>
+            <td></td>
+            <td class="cell-ll1-eps">T'→ε</td>
+            <td class="cell-ll1-eps">T'→ε</td>
+          </tr>
+          <tr>
+            <td class="nt-col">F</td>
+            <td class="cell-ll1">F→id</td>
+            <td></td>
+            <td></td>
+            <td class="cell-ll1">F→(E)</td>
+            <td></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div class="info-box tip">
+        <strong>Blue cells</strong> (E→TE', T→FT', etc.): filled because the terminal is in FIRST of the right-hand side.
+      </div>
+      <div class="info-box info">
+        <strong>Gray cells</strong> (E'→ε, T'→ε): filled because ε is in FIRST of the RHS, so FOLLOW determines which columns get the ε-production.
+      </div>
+    </div>
+
+    <div class="info-box tip" style="margin-top:16px;">
+      <strong>No Conflicts!</strong> Each cell has at most one entry — this grammar is LL(1). If any cell had two entries, the grammar would not be LL(1) and we'd need to transform it (or use LR parsing).
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 6 — STACK SIMULATION
+═══════════════════════════════════════════ -->
+<section class="section" id="simulation" style="background:var(--bg-2);">
+  <div class="container-wide">
+    <div class="section-header">
+      <span class="section-label">Section 6</span>
+      <h2>Stack Simulation: Parsing <code style="color:var(--shift);">id + id * id</code></h2>
+      <p>Watch the explicit stack and parsing table work together to recognize the input.</p>
+    </div>
+
+    <div class="info-box info" style="margin-bottom:20px;">
+      <strong>Algorithm:</strong> Push $ then the start symbol (E) onto the stack.<br>
+      • If top = current token → <strong class="cell-shift">Match</strong> (pop both)<br>
+      • If top is a non-terminal → <strong class="cell-goto">Apply</strong> M[top, token] (pop NT, push RHS in reverse)<br>
+      • If top = $ and input = $ → <strong style="color:var(--accept);">Accept!</strong>
+    </div>
+
+    <div class="sim-container">
+      <div class="anim-controls" id="ll1-sim-controls"></div>
+      <div class="sim-table-wrap">
+        <table class="sim-table">
+          <thead>
+            <tr>
+              <th style="width:35%">Stack (top → right)</th>
+              <th style="width:25%">Input</th>
+              <th style="width:40%">Action</th>
+            </tr>
+          </thead>
+          <tbody id="ll1-sim-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;">
+      <div style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:10px;">Current Step Explanation</div>
+      <div class="rule-step-box" id="ll1-sim-desc" style="border-left-color:var(--primary);">
+        Press <strong>Next</strong> to start the simulation.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     PAGE NAV
+═══════════════════════════════════════════ -->
+<div class="page-nav">
+  <a href="recursive-descent.html" class="page-nav-btn">← 5. Recursive Descent</a>
+  <a href="lr0.html" class="page-nav-btn">7. LR(0) →</a>
+</div>
+
+</div><!-- end page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   SHARED: format token for display
+══════════════════════════════════════════════════════════ */
+function fmtToken(t) {
+  if (t === 'eps' || t === '\u03b5') return 'ε';
+  if (t === '$') return '$';
+  return t;
+}
+
+/* ══════════════════════════════════════════════════════════
+   FIRST SET ANIMATION
+══════════════════════════════════════════════════════════ */
+const grammar = CFG.LL1_GRAMMAR;
+const NTs = [...grammar.nonTerminals].filter(s => s !== "S'");
+
+// Manually defined clean steps for FIRST sets (readable explanations)
+const FIRST_STEPS = [
+  { symbol: "E'",  added: 'eps', reason: "E' → ε  (direct ε-production)  →  ε ∈ FIRST(E')", iter: 1 },
+  { symbol: "T'",  added: 'eps', reason: "T' → ε  (direct ε-production)  →  ε ∈ FIRST(T')", iter: 1 },
+  { symbol: 'F',   added: 'id',  reason: "F → id  →  id ∈ FIRST(F)", iter: 1 },
+  { symbol: 'F',   added: '(',   reason: "F → (E)  →  ( ∈ FIRST(F)", iter: 1 },
+  { symbol: "E'",  added: '+',   reason: "E' → +TE'  →  + ∈ FIRST(E')", iter: 1 },
+  { symbol: "T'",  added: '*',   reason: "T' → *FT'  →  * ∈ FIRST(T')", iter: 1 },
+  { symbol: 'T',   added: 'id',  reason: "T → FT'  →  id ∈ FIRST(F) → id ∈ FIRST(T)", iter: 2 },
+  { symbol: 'T',   added: '(',   reason: "T → FT'  →  ( ∈ FIRST(F) → ( ∈ FIRST(T)", iter: 2 },
+  { symbol: 'E',   added: 'id',  reason: "E → TE'  →  id ∈ FIRST(T) → id ∈ FIRST(E)", iter: 2 },
+  { symbol: 'E',   added: '(',   reason: "E → TE'  →  ( ∈ FIRST(T) → ( ∈ FIRST(E)", iter: 2 },
+];
+
+// Current state of FIRST sets during animation
+const firstState = {};
+NTs.forEach(nt => firstState[nt] = new Set());
+
+let firstIdx = -1;
+let firstTimer = null;
+let firstPlaying = false;
+
+function renderFirstGrid(highlightSym, newTok) {
+  const grid = document.getElementById('first-sets-grid');
+  grid.innerHTML = '';
+  NTs.forEach(nt => {
+    const card = document.createElement('div');
+    card.className = 'set-card' + (nt === highlightSym ? ' highlight' : '');
+    card.innerHTML = `<div class="set-name">FIRST(${nt})</div><div class="set-values" id="first-val-${nt.replace("'","p")}"></div>`;
+    grid.appendChild(card);
+    const valDiv = card.querySelector('.set-values');
+    firstState[nt].forEach(tok => {
+      const span = document.createElement('span');
+      span.className = 'set-token' + (tok === 'eps' || tok === 'ε' ? ' epsilon' : ' terminal') + (nt === highlightSym && tok === newTok ? ' new-add' : '');
+      span.textContent = tok === 'eps' ? 'ε' : tok;
+      valDiv.appendChild(span);
+    });
+    if (valDiv.children.length === 0) {
+      const empty = document.createElement('span');
+      empty.style.cssText = 'color:var(--text-dim);font-size:0.78rem;font-style:italic;';
+      empty.textContent = '{ }';
+      valDiv.appendChild(empty);
+    }
+  });
+}
+
+function firstNext() {
+  if (firstIdx >= FIRST_STEPS.length - 1) { firstStopPlay(); return; }
+  firstIdx++;
+  const step = FIRST_STEPS[firstIdx];
+  const tok = step.added === 'eps' ? 'ε' : step.added;
+  firstState[step.symbol].add(step.added === 'eps' ? 'ε' : step.added);
+  renderFirstGrid(step.symbol, tok);
+  document.getElementById('first-step-desc').innerHTML =
+    `<span class="iter-badge">Iter ${step.iter}</span> <code style="color:var(--shift);">${step.symbol}</code>: ${step.reason}`;
+  // Log
+  const log = document.getElementById('first-step-log');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry log-first';
+  entry.textContent = `[${firstIdx+1}] ${step.reason}`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+  document.getElementById('first-counter').textContent = `Step ${firstIdx+1} / ${FIRST_STEPS.length}`;
+  document.getElementById('first-prev').disabled = false;
+  document.getElementById('first-next').disabled = firstIdx === FIRST_STEPS.length - 1;
+}
+
+function firstPrev() {
+  if (firstIdx <= 0) return;
+  // Rebuild from scratch up to firstIdx-1
+  NTs.forEach(nt => firstState[nt] = new Set());
+  firstIdx--;
+  for (let i = 0; i <= firstIdx; i++) {
+    const s = FIRST_STEPS[i];
+    firstState[s.symbol].add(s.added === 'eps' ? 'ε' : s.added);
+  }
+  const step = firstIdx >= 0 ? FIRST_STEPS[firstIdx] : null;
+  renderFirstGrid(step ? step.symbol : null, null);
+  document.getElementById('first-step-desc').innerHTML = step ?
+    `<span class="iter-badge">Iter ${step.iter}</span> <code style="color:var(--shift);">${step.symbol}</code>: ${step.reason}` :
+    'Press <strong>Next</strong> to begin.';
+  document.getElementById('first-counter').textContent = `Step ${firstIdx+1} / ${FIRST_STEPS.length}`;
+  document.getElementById('first-prev').disabled = firstIdx < 0;
+  document.getElementById('first-next').disabled = false;
+}
+
+function firstReset() {
+  firstStopPlay();
+  firstIdx = -1;
+  NTs.forEach(nt => firstState[nt] = new Set());
+  renderFirstGrid(null, null);
+  document.getElementById('first-step-desc').innerHTML = 'Press <strong>Next</strong> to begin computing FIRST sets step by step.';
+  document.getElementById('first-step-log').innerHTML = '';
+  document.getElementById('first-counter').textContent = `Step 0 / ${FIRST_STEPS.length}`;
+  document.getElementById('first-prev').disabled = true;
+  document.getElementById('first-next').disabled = false;
+}
+
+function firstTogglePlay() {
+  if (firstPlaying) { firstStopPlay(); return; }
+  firstPlaying = true;
+  document.getElementById('first-play').textContent = '⏸ Pause';
+  document.getElementById('first-play').classList.add('active');
+  const speed = parseInt(document.getElementById('first-speed').value) || 1200;
+  firstTimer = setInterval(() => {
+    if (firstIdx >= FIRST_STEPS.length - 1) { firstStopPlay(); return; }
+    firstNext();
+  }, speed);
+}
+function firstStopPlay() {
+  firstPlaying = false;
+  clearInterval(firstTimer);
+  const btn = document.getElementById('first-play');
+  if (btn) { btn.textContent = '▶ Auto Play'; btn.classList.remove('active'); }
+}
+
+document.getElementById('first-controls-html').innerHTML = `
+  <button class="anim-btn" id="first-reset" onclick="firstReset()">↺ Reset</button>
+  <button class="anim-btn" id="first-prev" onclick="firstPrev()" disabled>◀ Prev</button>
+  <button class="anim-btn" id="first-next" onclick="firstNext()">Next ▶</button>
+  <button class="anim-btn" id="first-play" onclick="firstTogglePlay()">▶ Auto Play</button>
+  <span class="speed-label">Speed:</span>
+  <select class="speed-select" id="first-speed">
+    <option value="1800">Slow</option>
+    <option value="1200" selected>Normal</option>
+    <option value="700">Fast</option>
+    <option value="300">Very Fast</option>
+  </select>
+  <span class="step-counter" id="first-counter">Step 0 / ${FIRST_STEPS.length}</span>
+`;
+renderFirstGrid(null, null);
+
+/* ══════════════════════════════════════════════════════════
+   FOLLOW SET ANIMATION
+══════════════════════════════════════════════════════════ */
+const FOLLOW_STEPS = [
+  { symbol: 'E',   added: '$',  reason: "Rule 1: $ ∈ FOLLOW(E)  (E is start symbol)", rule: 1 },
+  { symbol: 'T',   added: '+',  reason: "Rule 2: E → TE'  →  + ∈ FIRST(E')  →  + ∈ FOLLOW(T)", rule: 2 },
+  { symbol: 'T',   added: ')',  reason: "Rule 3: E → TE', ε∈FIRST(E') → FOLLOW(E)={$,)} ⊆ FOLLOW(T)  →  ) ∈ FOLLOW(T)", rule: 3 },
+  { symbol: 'T',   added: '$',  reason: "Rule 3: E → TE', ε∈FIRST(E') → FOLLOW(E)={$,)} ⊆ FOLLOW(T)  →  $ ∈ FOLLOW(T)", rule: 3 },
+  { symbol: "E'",  added: ')',  reason: "Rule 3: E → TE', ε∈FIRST(E')→ FOLLOW(E) ⊆ FOLLOW(E')  →  ) ∈ FOLLOW(E')", rule: 3 },
+  { symbol: "E'",  added: '$',  reason: "Rule 3: E → TE', ε∈FIRST(E')→ FOLLOW(E) ⊆ FOLLOW(E')  →  $ ∈ FOLLOW(E')", rule: 3 },
+  { symbol: 'F',   added: '*',  reason: "Rule 2: T → FT'  →  * ∈ FIRST(T')  →  * ∈ FOLLOW(F)", rule: 2 },
+  { symbol: 'F',   added: '+',  reason: "Rule 3: T → FT', ε∈FIRST(T') → FOLLOW(T) ⊆ FOLLOW(F)  →  + ∈ FOLLOW(F)", rule: 3 },
+  { symbol: 'F',   added: ')',  reason: "Rule 3: T → FT', ε∈FIRST(T') → FOLLOW(T) ⊆ FOLLOW(F)  →  ) ∈ FOLLOW(F)", rule: 3 },
+  { symbol: 'F',   added: '$',  reason: "Rule 3: T → FT', ε∈FIRST(T') → FOLLOW(T) ⊆ FOLLOW(F)  →  $ ∈ FOLLOW(F)", rule: 3 },
+  { symbol: "T'",  added: '+',  reason: "Rule 3: T → FT', ε∈FIRST(T') → FOLLOW(T) ⊆ FOLLOW(T')  →  + ∈ FOLLOW(T')", rule: 3 },
+  { symbol: "T'",  added: ')',  reason: "Rule 3: T → FT', ε∈FIRST(T') → FOLLOW(T) ⊆ FOLLOW(T')  →  ) ∈ FOLLOW(T')", rule: 3 },
+  { symbol: "T'",  added: '$',  reason: "Rule 3: T → FT', ε∈FIRST(T') → FOLLOW(T) ⊆ FOLLOW(T')  →  $ ∈ FOLLOW(T')", rule: 3 },
+  { symbol: 'E',   added: ')',  reason: "Rule 2: F → (E)  →  ) ∈ FOLLOW(E)  →  ) ∈ FOLLOW(E)", rule: 2 },
+];
+
+const followState = {};
+NTs.forEach(nt => followState[nt] = new Set());
+let followIdx = -1;
+let followTimer = null;
+let followPlaying = false;
+
+function renderFollowGrid(highlightSym, newTok) {
+  const grid = document.getElementById('follow-sets-grid');
+  grid.innerHTML = '';
+  NTs.forEach(nt => {
+    const card = document.createElement('div');
+    card.className = 'set-card' + (nt === highlightSym ? ' highlight' : '');
+    card.innerHTML = `<div class="set-name">FOLLOW(${nt})</div><div class="set-values" id="follow-val-${nt.replace("'","p")}"></div>`;
+    grid.appendChild(card);
+    const valDiv = card.querySelector('.set-values');
+    followState[nt].forEach(tok => {
+      const span = document.createElement('span');
+      span.className = 'set-token' + (tok === '$' ? ' dollar' : ' terminal') + (nt === highlightSym && tok === newTok ? ' new-add' : '');
+      span.textContent = tok;
+      valDiv.appendChild(span);
+    });
+    if (valDiv.children.length === 0) {
+      const empty = document.createElement('span');
+      empty.style.cssText = 'color:var(--text-dim);font-size:0.78rem;font-style:italic;';
+      empty.textContent = '{ }';
+      valDiv.appendChild(empty);
+    }
+  });
+}
+
+function followNext() {
+  if (followIdx >= FOLLOW_STEPS.length - 1) { followStopPlay(); return; }
+  followIdx++;
+  const step = FOLLOW_STEPS[followIdx];
+  followState[step.symbol].add(step.added);
+  renderFollowGrid(step.symbol, step.added);
+  const ruleColor = step.rule === 1 ? 'var(--conflict)' : step.rule === 2 ? 'var(--shift)' : 'var(--reduce)';
+  document.getElementById('follow-step-desc').innerHTML =
+    `<span class="iter-badge" style="color:${ruleColor}">Rule ${step.rule}</span> ` +
+    `<code style="color:var(--reduce);">${step.symbol}</code>: ${step.reason}`;
+  const log = document.getElementById('follow-step-log');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry log-follow';
+  entry.textContent = `[${followIdx+1}] ${step.reason}`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+  document.getElementById('follow-counter').textContent = `Step ${followIdx+1} / ${FOLLOW_STEPS.length}`;
+  document.getElementById('follow-prev').disabled = false;
+  document.getElementById('follow-next').disabled = followIdx === FOLLOW_STEPS.length - 1;
+}
+
+function followPrev() {
+  if (followIdx <= 0) return;
+  NTs.forEach(nt => followState[nt] = new Set());
+  followIdx--;
+  for (let i = 0; i <= followIdx; i++) {
+    const s = FOLLOW_STEPS[i];
+    followState[s.symbol].add(s.added);
+  }
+  const step = followIdx >= 0 ? FOLLOW_STEPS[followIdx] : null;
+  renderFollowGrid(step ? step.symbol : null, null);
+  document.getElementById('follow-step-desc').innerHTML = step ?
+    `<code style="color:var(--reduce);">${step.symbol}</code>: ${step.reason}` :
+    'Press <strong>Next</strong> to begin.';
+  document.getElementById('follow-counter').textContent = `Step ${followIdx+1} / ${FOLLOW_STEPS.length}`;
+  document.getElementById('follow-prev').disabled = followIdx < 0;
+  document.getElementById('follow-next').disabled = false;
+}
+
+function followReset() {
+  followStopPlay();
+  followIdx = -1;
+  NTs.forEach(nt => followState[nt] = new Set());
+  renderFollowGrid(null, null);
+  document.getElementById('follow-step-desc').innerHTML = 'Press <strong>Next</strong> to begin computing FOLLOW sets step by step.';
+  document.getElementById('follow-step-log').innerHTML = '';
+  document.getElementById('follow-counter').textContent = `Step 0 / ${FOLLOW_STEPS.length}`;
+  document.getElementById('follow-prev').disabled = true;
+  document.getElementById('follow-next').disabled = false;
+}
+
+function followTogglePlay() {
+  if (followPlaying) { followStopPlay(); return; }
+  followPlaying = true;
+  document.getElementById('follow-play').textContent = '⏸ Pause';
+  document.getElementById('follow-play').classList.add('active');
+  const speed = parseInt(document.getElementById('follow-speed').value) || 1200;
+  followTimer = setInterval(() => {
+    if (followIdx >= FOLLOW_STEPS.length - 1) { followStopPlay(); return; }
+    followNext();
+  }, speed);
+}
+function followStopPlay() {
+  followPlaying = false;
+  clearInterval(followTimer);
+  const btn = document.getElementById('follow-play');
+  if (btn) { btn.textContent = '▶ Auto Play'; btn.classList.remove('active'); }
+}
+
+document.getElementById('follow-controls-html').innerHTML = `
+  <button class="anim-btn" id="follow-reset" onclick="followReset()">↺ Reset</button>
+  <button class="anim-btn" id="follow-prev" onclick="followPrev()" disabled>◀ Prev</button>
+  <button class="anim-btn" id="follow-next" onclick="followNext()">Next ▶</button>
+  <button class="anim-btn" id="follow-play" onclick="followTogglePlay()">▶ Auto Play</button>
+  <span class="speed-label">Speed:</span>
+  <select class="speed-select" id="follow-speed">
+    <option value="1800">Slow</option>
+    <option value="1200" selected>Normal</option>
+    <option value="700">Fast</option>
+    <option value="300">Very Fast</option>
+  </select>
+  <span class="step-counter" id="follow-counter">Step 0 / ${FOLLOW_STEPS.length}</span>
+`;
+renderFollowGrid(null, null);
+
+/* ══════════════════════════════════════════════════════════
+   TABLE CONSTRUCTION ANIMATION
+══════════════════════════════════════════════════════════ */
+
+// Map cell IDs
+const CELL_MAP = {
+  'E':  { 'id': 'b-E-id',     '+': 'b-E-plus',  '*': 'b-E-star',  '(': 'b-E-lp',   ')': 'b-E-rp',   '$': 'b-E-dollar' },
+  "E'": { 'id': 'b-Ep-id',    '+': 'b-Ep-plus', '*': 'b-Ep-star', '(': 'b-Ep-lp',  ')': 'b-Ep-rp',  '$': 'b-Ep-dollar' },
+  'T':  { 'id': 'b-T-id',     '+': 'b-T-plus',  '*': 'b-T-star',  '(': 'b-T-lp',   ')': 'b-T-rp',   '$': 'b-T-dollar' },
+  "T'": { 'id': 'b-Tp-id',    '+': 'b-Tp-plus', '*': 'b-Tp-star', '(': 'b-Tp-lp',  ')': 'b-Tp-rp',  '$': 'b-Tp-dollar' },
+  'F':  { 'id': 'b-F-id',     '+': 'b-F-plus',  '*': 'b-F-star',  '(': 'b-F-lp',   ')': 'b-F-rp',   '$': 'b-F-dollar' },
+};
+
+const TABLE_BUILD_STEPS = [
+  // E → TE'  — FIRST(TE') = {id, (}
+  { nt: 'E',  terminal: 'id', text: "E→TE'",   isEps: false,
+    reason: "E → TE'  →  FIRST(TE') = {id, (}  →  M[E, id] = E→TE'" },
+  { nt: 'E',  terminal: '(', text: "E→TE'",   isEps: false,
+    reason: "E → TE'  →  FIRST(TE') = {id, (}  →  M[E, (] = E→TE'" },
+  // E' → +TE'  — FIRST = {+}
+  { nt: "E'", terminal: '+', text: "E'→+TE'", isEps: false,
+    reason: "E' → +TE'  →  + ∈ FIRST(+TE')  →  M[E', +] = E'→+TE'" },
+  // E' → ε  — FOLLOW(E') = {$, )}
+  { nt: "E'", terminal: ')', text: "E'→ε",    isEps: true,
+    reason: "E' → ε  →  ε∈FIRST(ε), ) ∈ FOLLOW(E')  →  M[E', )] = E'→ε" },
+  { nt: "E'", terminal: '$', text: "E'→ε",    isEps: true,
+    reason: "E' → ε  →  ε∈FIRST(ε), $ ∈ FOLLOW(E')  →  M[E', $] = E'→ε" },
+  // T → FT'  — FIRST(FT') = {id, (}
+  { nt: 'T',  terminal: 'id', text: "T→FT'",  isEps: false,
+    reason: "T → FT'  →  FIRST(FT') = {id, (}  →  M[T, id] = T→FT'" },
+  { nt: 'T',  terminal: '(', text: "T→FT'",   isEps: false,
+    reason: "T → FT'  →  FIRST(FT') = {id, (}  →  M[T, (] = T→FT'" },
+  // T' → *FT'  — FIRST = {*}
+  { nt: "T'", terminal: '*', text: "T'→*FT'", isEps: false,
+    reason: "T' → *FT'  →  * ∈ FIRST(*FT')  →  M[T', *] = T'→*FT'" },
+  // T' → ε  — FOLLOW(T') = {+, $, )}
+  { nt: "T'", terminal: '+', text: "T'→ε",    isEps: true,
+    reason: "T' → ε  →  ε∈FIRST(ε), + ∈ FOLLOW(T')  →  M[T', +] = T'→ε" },
+  { nt: "T'", terminal: ')', text: "T'→ε",    isEps: true,
+    reason: "T' → ε  →  ε∈FIRST(ε), ) ∈ FOLLOW(T')  →  M[T', )] = T'→ε" },
+  { nt: "T'", terminal: '$', text: "T'→ε",    isEps: true,
+    reason: "T' → ε  →  ε∈FIRST(ε), $ ∈ FOLLOW(T')  →  M[T', $] = T'→ε" },
+  // F → id
+  { nt: 'F',  terminal: 'id', text: "F→id",   isEps: false,
+    reason: "F → id  →  id ∈ FIRST(id)  →  M[F, id] = F→id" },
+  // F → (E)
+  { nt: 'F',  terminal: '(', text: "F→(E)",   isEps: false,
+    reason: "F → (E)  →  ( ∈ FIRST((E))  →  M[F, (] = F→(E)" },
+];
+
+let tableIdx = -1;
+let tableTimer = null;
+let tablePlaying = false;
+
+function tableNext() {
+  if (tableIdx >= TABLE_BUILD_STEPS.length - 1) { tableStopPlay(); return; }
+  tableIdx++;
+  const step = TABLE_BUILD_STEPS[tableIdx];
+  const cellId = CELL_MAP[step.nt] && CELL_MAP[step.nt][step.terminal];
+  if (cellId) {
+    const cell = document.getElementById(cellId);
+    if (cell) {
+      cell.textContent = step.text;
+      cell.className = step.isEps ? 'cell-ll1-eps cell-active cell-inserting' : 'cell-ll1 cell-active cell-inserting';
+      setTimeout(() => {
+        cell.classList.remove('cell-active', 'cell-inserting');
+        cell.className = step.isEps ? 'cell-ll1-eps' : 'cell-ll1';
+      }, 700);
+    }
+  }
+  document.getElementById('table-step-desc').innerHTML =
+    `<strong>M[${step.nt}, ${step.terminal}]</strong> = <code style="color:var(--primary);">${step.text}</code><br>
+    <span style="color:var(--text-dim);font-size:0.82rem;">${step.reason}</span>`;
+  const log = document.getElementById('table-step-log');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry log-table';
+  entry.textContent = `[${tableIdx+1}] M[${step.nt}, ${step.terminal}] = ${step.text}`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+  document.getElementById('table-counter').textContent = `Step ${tableIdx+1} / ${TABLE_BUILD_STEPS.length}`;
+  document.getElementById('table-prev').disabled = false;
+  document.getElementById('table-next').disabled = tableIdx === TABLE_BUILD_STEPS.length - 1;
+}
+
+function tablePrev() {
+  if (tableIdx <= 0) return;
+  // Reset all cells
+  Object.values(CELL_MAP).forEach(row => {
+    Object.values(row).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = ''; el.className = ''; }
+    });
+  });
+  tableIdx--;
+  for (let i = 0; i <= tableIdx; i++) {
+    const step = TABLE_BUILD_STEPS[i];
+    const cellId = CELL_MAP[step.nt] && CELL_MAP[step.nt][step.terminal];
+    if (cellId) {
+      const cell = document.getElementById(cellId);
+      if (cell) { cell.textContent = step.text; cell.className = step.isEps ? 'cell-ll1-eps' : 'cell-ll1'; }
+    }
+  }
+  const step = tableIdx >= 0 ? TABLE_BUILD_STEPS[tableIdx] : null;
+  document.getElementById('table-step-desc').innerHTML = step ?
+    `<strong>M[${step.nt}, ${step.terminal}]</strong> = <code style="color:var(--primary);">${step.text}</code><br><span style="color:var(--text-dim);font-size:0.82rem;">${step.reason}</span>` :
+    'Press <strong>Next</strong> to begin.';
+  document.getElementById('table-counter').textContent = `Step ${tableIdx+1} / ${TABLE_BUILD_STEPS.length}`;
+  document.getElementById('table-prev').disabled = tableIdx < 0;
+  document.getElementById('table-next').disabled = false;
+}
+
+function tableReset() {
+  tableStopPlay();
+  tableIdx = -1;
+  Object.values(CELL_MAP).forEach(row => {
+    Object.values(row).forEach(id => {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = ''; el.className = ''; }
+    });
+  });
+  document.getElementById('table-step-desc').innerHTML = 'Press <strong>Next</strong> to begin filling the LL(1) table.';
+  document.getElementById('table-step-log').innerHTML = '';
+  document.getElementById('table-counter').textContent = `Step 0 / ${TABLE_BUILD_STEPS.length}`;
+  document.getElementById('table-prev').disabled = true;
+  document.getElementById('table-next').disabled = false;
+}
+
+function tableTogglePlay() {
+  if (tablePlaying) { tableStopPlay(); return; }
+  tablePlaying = true;
+  document.getElementById('table-play').textContent = '⏸ Pause';
+  document.getElementById('table-play').classList.add('active');
+  const speed = parseInt(document.getElementById('table-speed').value) || 1200;
+  tableTimer = setInterval(() => {
+    if (tableIdx >= TABLE_BUILD_STEPS.length - 1) { tableStopPlay(); return; }
+    tableNext();
+  }, speed);
+}
+function tableStopPlay() {
+  tablePlaying = false;
+  clearInterval(tableTimer);
+  const btn = document.getElementById('table-play');
+  if (btn) { btn.textContent = '▶ Auto Play'; btn.classList.remove('active'); }
+}
+
+document.getElementById('table-controls-html').innerHTML = `
+  <button class="anim-btn" id="table-reset" onclick="tableReset()">↺ Reset</button>
+  <button class="anim-btn" id="table-prev" onclick="tablePrev()" disabled>◀ Prev</button>
+  <button class="anim-btn" id="table-next" onclick="tableNext()">Next ▶</button>
+  <button class="anim-btn" id="table-play" onclick="tableTogglePlay()">▶ Auto Play</button>
+  <span class="speed-label">Speed:</span>
+  <select class="speed-select" id="table-speed">
+    <option value="1800">Slow</option>
+    <option value="1200" selected>Normal</option>
+    <option value="700">Fast</option>
+    <option value="300">Very Fast</option>
+  </select>
+  <span class="step-counter" id="table-counter">Step 0 / ${TABLE_BUILD_STEPS.length}</span>
+`;
+
+/* ══════════════════════════════════════════════════════════
+   LL(1) STACK SIMULATION
+══════════════════════════════════════════════════════════ */
+
+// The LL(1) parsing table (manual, matches Dragon Book)
+const LL1_TABLE = {
+  'E':  { 'id': ['T',"E'"], '(': ['T',"E'"] },
+  "E'": { '+': ['+',"T","E'"], ')': ['ε'], '$': ['ε'] },
+  'T':  { 'id': ['F',"T'"], '(': ['F',"T'"] },
+  "T'": { '*': ['*','F',"T'"], '+': ['ε'], ')': ['ε'], '$': ['ε'] },
+  'F':  { 'id': ['id'], '(': ['(','E',')'] },
+};
+
+// Grammar productions for simulateParse LL1 format (rhs arrays)
+// We build steps manually for clarity
+const LL1_SIM_STEPS = [
+  { stack: "$ E",            input: "id + id * id $", action: "Start",                   note: "Push $ and E onto stack", type: "reduce" },
+  { stack: "$ E' T",        input: "id + id * id $", action: "Apply E → T E'",           note: "M[E, id] = E→TE' — pop E, push E' then T", type: "reduce" },
+  { stack: "$ E' T' F",     input: "id + id * id $", action: "Apply T → F T'",           note: "M[T, id] = T→FT' — pop T, push T' then F", type: "reduce" },
+  { stack: "$ E' T' id",    input: "id + id * id $", action: "Apply F → id",             note: "M[F, id] = F→id — pop F, push id", type: "reduce" },
+  { stack: "$ E' T'",       input: "+ id * id $",    action: "Match 'id'",               note: "Top=id, token=id → match and advance", type: "shift" },
+  { stack: "$ E'",          input: "+ id * id $",    action: "Apply T' → ε",             note: "M[T', +] = T'→ε — pop T', push nothing", type: "reduce" },
+  { stack: "$ E' T +",      input: "+ id * id $",    action: "Apply E' → + T E'",        note: "M[E', +] = E'→+TE' — pop E', push E' T +", type: "reduce" },
+  { stack: "$ E' T",        input: "id * id $",      action: "Match '+'",                note: "Top=+, token=+ → match and advance", type: "shift" },
+  { stack: "$ E' T' F",     input: "id * id $",      action: "Apply T → F T'",           note: "M[T, id] = T→FT'", type: "reduce" },
+  { stack: "$ E' T' id",    input: "id * id $",      action: "Apply F → id",             note: "M[F, id] = F→id", type: "reduce" },
+  { stack: "$ E' T'",       input: "* id $",         action: "Match 'id'",               note: "Top=id, token=id → match", type: "shift" },
+  { stack: "$ E' T' F *",   input: "* id $",         action: "Apply T' → * F T'",        note: "M[T', *] = T'→*FT' — pop T', push T' F *", type: "reduce" },
+  { stack: "$ E' T' F",     input: "id $",           action: "Match '*'",                note: "Top=*, token=* → match and advance", type: "shift" },
+  { stack: "$ E' T' id",    input: "id $",           action: "Apply F → id",             note: "M[F, id] = F→id", type: "reduce" },
+  { stack: "$ E' T'",       input: "$",              action: "Match 'id'",               note: "Top=id, token=id → match", type: "shift" },
+  { stack: "$ E'",          input: "$",              action: "Apply T' → ε",             note: "M[T', $] = T'→ε", type: "reduce" },
+  { stack: "$",             input: "$",              action: "Apply E' → ε",             note: "M[E', $] = E'→ε", type: "reduce" },
+  { stack: "$",             input: "$",              action: "Accept ✓",                 note: "Top=$ and input=$ → input accepted!", type: "accept" },
+];
+
+let ll1SimIdx = 0;
+let ll1SimTimer = null;
+let ll1SimPlaying = false;
+
+function ll1SimRender() {
+  renderSimTable(document.getElementById('ll1-sim-tbody'), LL1_SIM_STEPS, ll1SimIdx);
+  const step = LL1_SIM_STEPS[ll1SimIdx];
+  const descEl = document.getElementById('ll1-sim-desc');
+  const borderMap = { shift: 'var(--shift)', reduce: 'var(--reduce)', accept: 'var(--accept)', error: 'var(--conflict)' };
+  descEl.style.borderLeftColor = borderMap[step.type] || 'var(--primary)';
+  descEl.innerHTML = `<strong style="color:${borderMap[step.type] || 'var(--primary)'}">${step.action}</strong><br>
+    <span style="color:var(--text-muted);font-size:0.87rem;">${step.note}</span>`;
+  document.getElementById('ll1-sim-count').textContent = `Step ${ll1SimIdx+1} / ${LL1_SIM_STEPS.length}`;
+  document.getElementById('ll1-sim-prev-btn').disabled = ll1SimIdx === 0;
+  document.getElementById('ll1-sim-next-btn').disabled = ll1SimIdx === LL1_SIM_STEPS.length - 1;
+  document.getElementById('ll1-sim-play-btn').textContent = ll1SimPlaying ? '⏸ Pause' : '▶ Auto Play';
+  document.getElementById('ll1-sim-play-btn').classList.toggle('active', ll1SimPlaying);
+}
+
+function ll1SimNext() {
+  if (ll1SimIdx < LL1_SIM_STEPS.length - 1) { ll1SimIdx++; ll1SimRender(); }
+  else { ll1SimStopPlay(); }
+}
+function ll1SimPrev() {
+  if (ll1SimIdx > 0) { ll1SimIdx--; ll1SimRender(); }
+}
+function ll1SimReset() {
+  ll1SimStopPlay();
+  ll1SimIdx = 0;
+  ll1SimRender();
+}
+function ll1SimTogglePlay() {
+  if (ll1SimPlaying) { ll1SimStopPlay(); return; }
+  ll1SimPlaying = true;
+  ll1SimRender();
+  const speed = parseInt(document.getElementById('ll1-sim-speed').value) || 1200;
+  ll1SimTimer = setInterval(() => {
+    if (ll1SimIdx >= LL1_SIM_STEPS.length - 1) { ll1SimStopPlay(); return; }
+    ll1SimNext();
+  }, speed);
+}
+function ll1SimStopPlay() {
+  ll1SimPlaying = false;
+  clearInterval(ll1SimTimer);
+  const btn = document.getElementById('ll1-sim-play-btn');
+  if (btn) { btn.textContent = '▶ Auto Play'; btn.classList.remove('active'); }
+}
+
+document.getElementById('ll1-sim-controls').innerHTML = `
+  <button class="anim-btn" onclick="ll1SimReset()">↺ Reset</button>
+  <button class="anim-btn" id="ll1-sim-prev-btn" onclick="ll1SimPrev()" disabled>◀ Prev</button>
+  <button class="anim-btn" id="ll1-sim-next-btn" onclick="ll1SimNext()">Next ▶</button>
+  <button class="anim-btn" id="ll1-sim-play-btn" onclick="ll1SimTogglePlay()">▶ Auto Play</button>
+  <span class="speed-label">Speed:</span>
+  <select class="speed-select" id="ll1-sim-speed">
+    <option value="1800">Slow</option>
+    <option value="1200" selected>Normal</option>
+    <option value="700">Fast</option>
+    <option value="300">Very Fast</option>
+  </select>
+  <span class="step-counter" id="ll1-sim-count">Step 1 / ${LL1_SIM_STEPS.length}</span>
+`;
+
+ll1SimRender();
+</script>
+</body>
+</html>

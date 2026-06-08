@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recursive Descent Parsing — Compiler Construction</title>
+  <meta name="description" content="Learn recursive descent parsing: how non-terminals become functions, left recursion removal, and animated call stack simulation.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Call Stack Display ── */
+    .call-stack {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 6px;
+      min-height: 120px;
+      padding: 16px;
+      background: var(--code-bg);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .stack-frame {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      font-size: 0.88rem;
+      color: var(--text);
+      transition: all 0.35s ease;
+      animation: slideInLeft 0.35s ease forwards;
+    }
+    .stack-frame.active {
+      border-color: var(--primary);
+      background: var(--primary-dim);
+      color: var(--primary);
+      box-shadow: 0 0 12px var(--primary-glow);
+    }
+    .stack-frame.returning {
+      border-color: var(--shift-border);
+      background: var(--shift-bg);
+      color: var(--shift);
+    }
+    .stack-frame .frame-name { font-weight: 700; }
+    .stack-frame .frame-info { font-size: 0.78rem; color: var(--text-dim); margin-left: auto; }
+    @keyframes slideInLeft {
+      from { opacity: 0; transform: translateX(-20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    /* ── Simulation Panel ── */
+    .sim-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 768px) { .sim-panel { grid-template-columns: 1fr; } }
+
+    .sim-panel-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    /* ── Input Tape ── */
+    .input-tape {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .tape-cell {
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      transition: all 0.3s ease;
+    }
+    .tape-cell.consumed { opacity: 0.3; text-decoration: line-through; }
+    .tape-cell.current  { border-color: var(--shift); color: var(--shift); background: var(--shift-bg); }
+
+    /* ── Step Description ── */
+    .step-desc {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius-sm);
+      padding: 14px 18px;
+      font-size: 0.9rem;
+      color: var(--text);
+      min-height: 54px;
+      transition: all 0.3s ease;
+    }
+    .step-desc .desc-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    /* ── Infinite Recursion Demo ── */
+    .overflow-demo {
+      background: var(--code-bg);
+      border: 1px solid var(--conflict-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .overflow-frames {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .overflow-frame {
+      padding: 8px 14px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-sm);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--text);
+      animation: none;
+    }
+    .overflow-frame.exploding {
+      border-color: var(--conflict);
+      color: var(--conflict);
+      background: var(--conflict-bg);
+      animation: shake 0.3s ease;
+    }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+    .overflow-label {
+      text-align: center;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--conflict);
+      margin-top: 12px;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .overflow-label.visible { opacity: 1; }
+
+    /* ── Grammar Transform ── */
+    .transform-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 700px) {
+      .transform-grid { grid-template-columns: 1fr; }
+      .transform-arrow { transform: rotate(90deg); }
+    }
+    .transform-arrow {
+      font-size: 1.8rem;
+      color: var(--shift);
+      text-align: center;
+    }
+    .transform-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .transform-box.after { border-color: var(--shift-border); }
+    .transform-box .tbox-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 10px;
+    }
+
+    /* ── Code Block ── */
+    .code-block {
+      background: #0d0f18;
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      overflow: auto;
+      padding: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.83rem;
+      line-height: 1.75;
+      color: #e2e8f0;
+      position: relative;
+    }
+    .code-block .kw   { color: #c084fc; font-weight: 600; }  /* keywords - purple */
+    .code-block .typ  { color: #60a5fa; }                    /* types - blue */
+    .code-block .str  { color: #86efac; }                    /* strings - green */
+    .code-block .cmt  { color: #475569; font-style: italic; }/* comments - gray */
+    .code-block .fn   { color: #fbbf24; }                    /* functions - amber */
+    .code-block .num  { color: #f87171; }                    /* numbers - red */
+    .code-block .op   { color: #94a3b8; }                    /* operators */
+    .code-block .inc  { color: #38bdf8; }                    /* includes */
+    .code-block pre   { margin: 0; white-space: pre; }
+
+    /* ── Parse Tree SVG ── */
+    .parse-tree-svg {
+      width: 100%;
+      height: 340px;
+      display: block;
+    }
+    .tree-node circle { stroke-width: 2; }
+    .tree-node text { font-family: 'JetBrains Mono', monospace; font-size: 13px; }
+    .tree-edge { stroke: rgba(255,255,255,0.2); stroke-width: 1.5; fill: none; }
+
+    /* ── Step Log ── */
+    .step-log {
+      background: var(--code-bg);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      max-height: 200px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .log-entry {
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .log-entry:last-child { border-bottom: none; }
+    .log-entry.log-call     { color: var(--primary); }
+    .log-entry.log-match    { color: var(--shift); }
+    .log-entry.log-return   { color: var(--goto); }
+    .log-entry.log-epsilon  { color: var(--text-dim); }
+    .log-entry.log-accept   { color: var(--accept); font-weight: 700; }
+
+    /* ── Pseudocode block ── */
+    .pseudo-block {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-left: 4px solid var(--primary);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.84rem;
+      line-height: 1.8;
+      color: var(--text);
+    }
+    .pseudo-block .ps-kw  { color: #c084fc; font-weight: 600; }
+    .pseudo-block .ps-fn  { color: #fbbf24; }
+    .pseudo-block .ps-tok { color: #86efac; }
+    .pseudo-block .ps-cmt { color: #475569; }
+
+    /* ── Rule Box ── */
+    .rule-box {
+      background: var(--primary-dim);
+      border: 1px solid var(--primary);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin: 16px 0;
+    }
+    .rule-box .rule-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+
+    /* ── Highlight active transform step ── */
+    .transform-step { display: none; }
+    .transform-step.active { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════
+     NAVBAR
+═══════════════════════════════════════════ -->
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link active">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+
+<!-- ═══════════════════════════════════════════
+     HERO
+═══════════════════════════════════════════ -->
+<div class="page-hero">
+  <div class="container">
+    <div class="page-badge">Chapter 5</div>
+    <h1>Recursive Descent Parsing</h1>
+    <p style="max-width:640px;margin:16px auto 0;font-size:1.05rem;color:var(--text-muted);">
+      Each non-terminal becomes a function. The parser works by calling those functions recursively,
+      matching the input from left to right.
+    </p>
+    <div class="pipeline" style="margin-top:28px;">
+      <div class="pipeline-step">Grammar</div>
+      <div class="pipeline-arrow">→</div>
+      <div class="pipeline-step">Remove Left Recursion</div>
+      <div class="pipeline-arrow">→</div>
+      <div class="pipeline-step">One Function Per NT</div>
+      <div class="pipeline-arrow">→</div>
+      <div class="pipeline-step">Parse!</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 1 — WHAT IS RECURSIVE DESCENT?
+═══════════════════════════════════════════ -->
+<section class="section" id="what-is">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">Section 1</span>
+      <h2>What Is Recursive Descent?</h2>
+      <p>A top-down parser that matches input by calling mutually recursive functions.</p>
+    </div>
+
+    <div class="card-grid" style="grid-template-columns:repeat(3,1fr);">
+      <div class="card">
+        <div style="font-size:2rem;margin-bottom:12px;">🔄</div>
+        <h4>One Function Per Non-Terminal</h4>
+        <p>Every non-terminal in the grammar gets its own parsing function. <span class="sym-nt">E</span>, <span class="sym-nt">T</span>, <span class="sym-nt">F</span> each become <code>E()</code>, <code>T()</code>, <code>F()</code>.</p>
+      </div>
+      <div class="card">
+        <div style="font-size:2rem;margin-bottom:12px;">👁️</div>
+        <h4>Lookahead to Choose</h4>
+        <p>Each function peeks at the next input token (<em>lookahead</em>) to decide which production rule to apply — no backtracking needed.</p>
+      </div>
+      <div class="card">
+        <div style="font-size:2rem;margin-bottom:12px;">📞</div>
+        <h4>Calls = Derivation</h4>
+        <p>The call sequence mirrors the leftmost derivation: calling <code>E()→T()→F()</code> corresponds to <span class="nt">E</span> → <span class="nt">T</span> → <span class="nt">F</span>.</p>
+      </div>
+    </div>
+
+    <div class="info-box tip" style="margin-top:24px;">
+      <strong>Key Insight:</strong> The call stack <em>is</em> the parse tree! Each function call represents expanding a node in the derivation tree. When the function returns, the subtree rooted at that non-terminal is complete.
+    </div>
+
+    <div style="margin-top:28px;">
+      <h3 style="margin-bottom:16px;">How It Works: Three Primitives</h3>
+      <div class="card-grid" style="grid-template-columns:repeat(3,1fr);">
+        <div class="card" style="border-color:var(--shift-border);">
+          <div class="sim-panel-label" style="color:var(--shift);">peek()</div>
+          <p>Look at the current input token without consuming it. Returns the terminal at the current position.</p>
+          <div style="background:var(--code-bg);padding:8px 12px;border-radius:6px;font-family:monospace;font-size:0.82rem;color:var(--shift);">
+            char peek() { return input[pos]; }
+          </div>
+        </div>
+        <div class="card" style="border-color:var(--reduce-border);">
+          <div class="sim-panel-label" style="color:var(--reduce);">match(c)</div>
+          <p>Consume the current token if it matches <code>c</code>. Otherwise, report a syntax error and stop.</p>
+          <div style="background:var(--code-bg);padding:8px 12px;border-radius:6px;font-family:monospace;font-size:0.82rem;color:var(--reduce);">
+            match('+') → advance pos
+          </div>
+        </div>
+        <div class="card" style="border-color:var(--primary);">
+          <div class="sim-panel-label" style="color:var(--primary);">NT_func()</div>
+          <p>Call the parsing function for a non-terminal. It recursively parses the input until that NT is fully matched.</p>
+          <div style="background:var(--code-bg);padding:8px 12px;border-radius:6px;font-family:monospace;font-size:0.82rem;color:var(--primary);">
+            T() → F() T_prime()
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 2 — THE PROBLEM: LEFT RECURSION
+═══════════════════════════════════════════ -->
+<section class="section" id="left-recursion" style="background:var(--bg-2);">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">Section 2</span>
+      <h2>The Problem: Left Recursion</h2>
+      <p>Why a naive grammar causes infinite recursion — and stack overflow.</p>
+    </div>
+
+    <div class="info-box danger">
+      <strong>⚠️ Left Recursion:</strong> A grammar has left recursion when a non-terminal directly or indirectly derives a string starting with itself: <strong>A → Aα</strong>. Recursive descent parsers cannot handle this — they loop forever.
+    </div>
+
+    <div style="margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start;">
+      <div>
+        <h4 style="margin-bottom:12px;color:var(--conflict);">❌ Left-Recursive Grammar</h4>
+        <div class="grammar-box">
+          <div><span class="nt">E</span> <span class="arrow">→</span> <span class="nt">E</span> <span class="t">+</span> <span class="nt">T</span> <span style="color:var(--conflict);margin-left:8px;">← left recursive!</span></div>
+          <div><span class="nt">E</span> <span class="arrow">→</span> <span class="nt">T</span></div>
+          <div><span class="nt">T</span> <span class="arrow">→</span> <span class="nt">T</span> <span class="t">*</span> <span class="nt">F</span> <span style="color:var(--conflict);margin-left:8px;">← left recursive!</span></div>
+          <div><span class="nt">T</span> <span class="arrow">→</span> <span class="nt">F</span></div>
+          <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">(</span><span class="nt">E</span><span class="t">)</span></div>
+          <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">id</span></div>
+        </div>
+      </div>
+      <div>
+        <h4 style="margin-bottom:12px;">What happens when we call E():</h4>
+        <div class="pseudo-block">
+<span class="ps-fn">E</span>() {
+  <span class="ps-cmt">// Try E → E + T</span>
+  <span class="ps-fn">E</span>()  <span class="ps-cmt">← calls E() again!</span>
+  match(<span class="ps-tok">'+'</span>)
+  <span class="ps-fn">T</span>()
+}
+<span style="color:var(--conflict);">// E() → E() → E() → E() → ...</span>
+<span style="color:var(--conflict);">// INFINITE LOOP → STACK OVERFLOW!</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:28px;">
+      <h4 style="margin-bottom:12px;">Animated: Stack Overflow Visualization</h4>
+      <div class="overflow-demo" id="overflow-demo">
+        <div class="overflow-frames" id="overflow-frames"></div>
+        <div class="overflow-label" id="overflow-label">💥 STACK OVERFLOW!</div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:10px;">
+        <button class="anim-btn" onclick="runOverflowDemo()">▶ Show Stack Overflow</button>
+        <button class="anim-btn" onclick="resetOverflowDemo()">↺ Reset</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 3 — REMOVING LEFT RECURSION
+═══════════════════════════════════════════ -->
+<section class="section" id="remove-left-recursion">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">Section 3</span>
+      <h2>Removing Left Recursion</h2>
+      <p>Transform the grammar systematically so recursive descent parsing works.</p>
+    </div>
+
+    <div class="rule-box">
+      <div class="rule-title">📐 The Left Recursion Removal Rule</div>
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;">
+        <div class="grammar-box" style="margin:0;">
+          <div><span style="color:var(--conflict);">A → Aα | β</span></div>
+        </div>
+        <div style="font-size:1.4rem;color:var(--shift);text-align:center;">becomes</div>
+        <div class="grammar-box" style="margin:0;">
+          <div><span class="nt">A</span> <span class="arrow">→</span> <span class="nt">β</span> <span class="nt">A'</span></div>
+          <div><span class="nt">A'</span> <span class="arrow">→</span> <span class="nt">α</span> <span class="nt">A'</span> <span class="arrow">|</span> <span class="eps">ε</span></div>
+        </div>
+      </div>
+      <p style="margin-top:12px;font-size:0.9rem;color:var(--text-muted);">
+        The right-recursive <span class="sym-nt">A'</span> handles the repeating suffix, while <span class="sym-nt">A</span> starts fresh with the base case <span class="sym-nt">β</span>.
+      </p>
+    </div>
+
+    <!-- Animated step-through -->
+    <div style="margin-top:28px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+        <h3>Step-by-Step Transformation</h3>
+        <div id="lr-step-counter" style="font-family:'JetBrains Mono',monospace;font-size:0.85rem;color:var(--text-dim);">Step 1 / 3</div>
+      </div>
+
+      <!-- Step 1: E -->
+      <div class="transform-step active" id="lr-step-0">
+        <div class="step-desc" style="margin-bottom:16px;">
+          <div class="desc-label">Step 1 — Non-Terminal: E</div>
+          <strong>E → E + T | T</strong> has direct left recursion. Applying the rule with α = <code>+ T</code> and β = <code>T</code>…
+        </div>
+        <div class="transform-grid">
+          <div class="transform-box">
+            <div class="tbox-label">Before (left-recursive)</div>
+            <div class="grammar-box" style="margin:0;">
+              <div><span class="nt">E</span> <span class="arrow">→</span> <span style="color:var(--conflict);">E</span> <span class="t">+</span> <span class="nt">T</span></div>
+              <div><span class="nt">E</span> <span class="arrow">→</span> <span class="nt">T</span></div>
+            </div>
+          </div>
+          <div class="transform-arrow">→</div>
+          <div class="transform-box after">
+            <div class="tbox-label">After (right-recursive)</div>
+            <div class="grammar-box" style="margin:0;">
+              <div><span class="nt">E</span> <span class="arrow">→</span> <span class="nt">T</span> <span class="nt">E'</span></div>
+              <div><span class="nt">E'</span> <span class="arrow">→</span> <span class="t">+</span> <span class="nt">T</span> <span class="nt">E'</span></div>
+              <div><span class="nt">E'</span> <span class="arrow">→</span> <span class="eps">ε</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="info-box tip" style="margin-top:12px;">
+          α = <code>+ T</code> (the left-recursive suffix), β = <code>T</code> (the base case). The new rule <span class="sym-nt">E'</span> loops right-recursively or terminates with ε.
+        </div>
+      </div>
+
+      <!-- Step 2: T -->
+      <div class="transform-step" id="lr-step-1">
+        <div class="step-desc" style="margin-bottom:16px;">
+          <div class="desc-label">Step 2 — Non-Terminal: T</div>
+          <strong>T → T * F | F</strong> has the same pattern. Applying with α = <code>* F</code> and β = <code>F</code>…
+        </div>
+        <div class="transform-grid">
+          <div class="transform-box">
+            <div class="tbox-label">Before (left-recursive)</div>
+            <div class="grammar-box" style="margin:0;">
+              <div><span class="nt">T</span> <span class="arrow">→</span> <span style="color:var(--conflict);">T</span> <span class="t">*</span> <span class="nt">F</span></div>
+              <div><span class="nt">T</span> <span class="arrow">→</span> <span class="nt">F</span></div>
+            </div>
+          </div>
+          <div class="transform-arrow">→</div>
+          <div class="transform-box after">
+            <div class="tbox-label">After (right-recursive)</div>
+            <div class="grammar-box" style="margin:0;">
+              <div><span class="nt">T</span> <span class="arrow">→</span> <span class="nt">F</span> <span class="nt">T'</span></div>
+              <div><span class="nt">T'</span> <span class="arrow">→</span> <span class="t">*</span> <span class="nt">F</span> <span class="nt">T'</span></div>
+              <div><span class="nt">T'</span> <span class="arrow">→</span> <span class="eps">ε</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="info-box tip" style="margin-top:12px;">
+          Same pattern: α = <code>* F</code>, β = <code>F</code>. Now <code>T()</code> won't call itself first — it calls <code>F()</code> then delegates repetition to <span class="sym-nt">T'</span>.
+        </div>
+      </div>
+
+      <!-- Step 3: F -->
+      <div class="transform-step" id="lr-step-2">
+        <div class="step-desc" style="margin-bottom:16px;">
+          <div class="desc-label">Step 3 — Non-Terminal: F</div>
+          <strong>F → (E) | id</strong> has no left recursion. It stays unchanged.
+        </div>
+        <div class="transform-grid">
+          <div class="transform-box">
+            <div class="tbox-label">Before</div>
+            <div class="grammar-box" style="margin:0;">
+              <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">(</span><span class="nt">E</span><span class="t">)</span></div>
+              <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">id</span></div>
+            </div>
+          </div>
+          <div class="transform-arrow">✓</div>
+          <div class="transform-box after" style="border-color:var(--shift-border);">
+            <div class="tbox-label">After (unchanged)</div>
+            <div class="grammar-box" style="margin:0;">
+              <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">(</span><span class="nt">E</span><span class="t">)</span></div>
+              <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">id</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="info-box tip" style="margin-top:12px;">
+          <span class="sym-nt">F</span> has no production starting with itself, so no transformation is needed!
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="anim-controls" style="margin-top:16px;border-radius:var(--radius);border:1px solid var(--border-2);">
+        <button class="anim-btn" id="lr-reset" onclick="lrReset()">↺ Reset</button>
+        <button class="anim-btn" id="lr-prev" onclick="lrPrev()" disabled>◀ Prev</button>
+        <button class="anim-btn" id="lr-next" onclick="lrNext()">Next ▶</button>
+        <span class="step-counter" id="lr-counter">Step 1 / 3</span>
+      </div>
+    </div>
+
+    <!-- Final Grammar Box -->
+    <div style="margin-top:32px;">
+      <h3 style="margin-bottom:16px;">✅ Final Grammar (Left Recursion Removed)</h3>
+      <div class="grammar-box" style="font-size:1rem;">
+        <div><span class="nt">E</span> <span class="arrow">→</span> <span class="nt">T</span> <span class="nt">E'</span></div>
+        <div><span class="nt">E'</span> <span class="arrow">→</span> <span class="t">+</span> <span class="nt">T</span> <span class="nt">E'</span> <span class="arrow">|</span> <span class="eps">ε</span></div>
+        <div><span class="nt">T</span> <span class="arrow">→</span> <span class="nt">F</span> <span class="nt">T'</span></div>
+        <div><span class="nt">T'</span> <span class="arrow">→</span> <span class="t">*</span> <span class="nt">F</span> <span class="nt">T'</span> <span class="arrow">|</span> <span class="eps">ε</span></div>
+        <div><span class="nt">F</span> <span class="arrow">→</span> <span class="t">(</span><span class="nt">E</span><span class="t">)</span> <span class="arrow">|</span> <span class="t">id</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 4 — PARSER FUNCTIONS
+═══════════════════════════════════════════ -->
+<section class="section" id="parser-functions" style="background:var(--bg-2);">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-label">Section 4</span>
+      <h2>Parser Functions</h2>
+      <p>Each non-terminal becomes a function in the recursive descent parser.</p>
+    </div>
+
+    <div style="margin-bottom:24px;">
+      <h3 style="margin-bottom:16px;">Pseudocode First</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="pseudo-block">
+<span class="ps-kw">function</span> <span class="ps-fn">E</span>():
+  <span class="ps-cmt">// E → T E'</span>
+  <span class="ps-fn">T</span>()
+  <span class="ps-fn">E_prime</span>()
+
+<span class="ps-kw">function</span> <span class="ps-fn">E_prime</span>():
+  <span class="ps-cmt">// E' → + T E' | ε</span>
+  <span class="ps-kw">if</span> peek() == <span class="ps-tok">'+'</span>:
+    match(<span class="ps-tok">'+'</span>)
+    <span class="ps-fn">T</span>()
+    <span class="ps-fn">E_prime</span>()
+  <span class="ps-cmt">// else: ε (do nothing)</span>
+        </div>
+        <div class="pseudo-block">
+<span class="ps-kw">function</span> <span class="ps-fn">T</span>():
+  <span class="ps-cmt">// T → F T'</span>
+  <span class="ps-fn">F</span>()
+  <span class="ps-fn">T_prime</span>()
+
+<span class="ps-kw">function</span> <span class="ps-fn">T_prime</span>():
+  <span class="ps-cmt">// T' → * F T' | ε</span>
+  <span class="ps-kw">if</span> peek() == <span class="ps-tok">'*'</span>:
+    match(<span class="ps-tok">'*'</span>)
+    <span class="ps-fn">F</span>()
+    <span class="ps-fn">T_prime</span>()
+  <span class="ps-cmt">// else: ε</span>
+
+<span class="ps-kw">function</span> <span class="ps-fn">F</span>():
+  <span class="ps-cmt">// F → (E) | id</span>
+  <span class="ps-kw">if</span> peek() == <span class="ps-tok">'('</span>:
+    match(<span class="ps-tok">'('</span>); <span class="ps-fn">E</span>(); match(<span class="ps-tok">')'</span>)
+  <span class="ps-kw">else</span>:
+    match(<span class="ps-tok">'id'</span>)
+        </div>
+      </div>
+    </div>
+
+    <h3 style="margin-bottom:16px;">Complete C++ Implementation</h3>
+    <div class="code-block">
+<pre><span class="inc">#include</span> <span class="str">&lt;iostream&gt;</span>
+<span class="inc">#include</span> <span class="str">&lt;string&gt;</span>
+<span class="kw">using namespace</span> std;
+
+<span class="typ">string</span> input;
+<span class="typ">int</span> pos = <span class="num">0</span>;
+
+<span class="typ">char</span> <span class="fn">peek</span>() { <span class="kw">return</span> pos < input.size() ? input[pos] : <span class="str">'$'</span>; }
+
+<span class="kw">void</span> <span class="fn">match</span>(<span class="typ">char</span> c) {
+    <span class="kw">if</span> (<span class="fn">peek</span>() == c) pos++;
+    <span class="kw">else</span> { cout << <span class="str">"Error: expected '"</span> << c << <span class="str">"'\n"</span>; exit(<span class="num">1</span>); }
+}
+
+<span class="kw">void</span> <span class="fn">E_prime</span>();
+<span class="kw">void</span> <span class="fn">T</span>();
+<span class="kw">void</span> <span class="fn">T_prime</span>();
+<span class="kw">void</span> <span class="fn">F</span>();
+
+<span class="cmt">// ── E → T E' ──────────────────────────────</span>
+<span class="kw">void</span> <span class="fn">E</span>() {
+    cout << <span class="str">"E()\n"</span>;
+    <span class="fn">T</span>(); <span class="fn">E_prime</span>();
+}
+
+<span class="cmt">// ── E' → + T E' | ε ───────────────────────</span>
+<span class="kw">void</span> <span class="fn">E_prime</span>() {
+    cout << <span class="str">"E_prime()\n"</span>;
+    <span class="kw">if</span> (<span class="fn">peek</span>() == <span class="str">'+'</span>) {
+        <span class="fn">match</span>(<span class="str">'+'</span>); <span class="fn">T</span>(); <span class="fn">E_prime</span>();
+    }
+    <span class="cmt">// else epsilon — do nothing</span>
+}
+
+<span class="cmt">// ── T → F T' ──────────────────────────────</span>
+<span class="kw">void</span> <span class="fn">T</span>() {
+    cout << <span class="str">"T()\n"</span>;
+    <span class="fn">F</span>(); <span class="fn">T_prime</span>();
+}
+
+<span class="cmt">// ── T' → * F T' | ε ───────────────────────</span>
+<span class="kw">void</span> <span class="fn">T_prime</span>() {
+    cout << <span class="str">"T_prime()\n"</span>;
+    <span class="kw">if</span> (<span class="fn">peek</span>() == <span class="str">'*'</span>) {
+        <span class="fn">match</span>(<span class="str">'*'</span>); <span class="fn">F</span>(); <span class="fn">T_prime</span>();
+    }
+    <span class="cmt">// else epsilon — do nothing</span>
+}
+
+<span class="cmt">// ── F → (E) | id ──────────────────────────</span>
+<span class="kw">void</span> <span class="fn">F</span>() {
+    cout << <span class="str">"F()\n"</span>;
+    <span class="kw">if</span> (<span class="fn">peek</span>() == <span class="str">'('</span>) {
+        <span class="fn">match</span>(<span class="str">'('</span>); <span class="fn">E</span>(); <span class="fn">match</span>(<span class="str">')'</span>);
+    } <span class="kw">else if</span> (<span class="fn">peek</span>() == <span class="str">'i'</span>) {   <span class="cmt">// 'id' represented as 'i','d'</span>
+        <span class="fn">match</span>(<span class="str">'i'</span>); <span class="fn">match</span>(<span class="str">'d'</span>);
+    } <span class="kw">else</span> {
+        cout << <span class="str">"Error: unexpected '"</span> << <span class="fn">peek</span>() << <span class="str">"'\n"</span>;
+        exit(<span class="num">1</span>);
+    }
+}
+
+<span class="typ">int</span> <span class="fn">main</span>() {
+    input = <span class="str">"id+id*id"</span>;
+    <span class="fn">E</span>();
+    <span class="kw">if</span> (<span class="fn">peek</span>() == <span class="str">'$'</span> || pos >= (<span class="typ">int</span>)input.size())
+        cout << <span class="str">"Accept!\n"</span>;
+    <span class="kw">return</span> <span class="num">0</span>;
+}</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     SECTION 5 — CALL STACK SIMULATION
+═══════════════════════════════════════════ -->
+<section class="section" id="simulation">
+  <div class="container-wide">
+    <div class="section-header">
+      <span class="section-label">Section 5</span>
+      <h2>Visual Call Stack Simulation</h2>
+      <p>Step through parsing <code style="color:var(--shift);">id + id * id</code> and watch the call stack evolve.</p>
+    </div>
+
+    <div class="sim-container">
+      <!-- Controls -->
+      <div class="anim-controls" id="sim-controls-html"></div>
+
+      <div style="display:grid;grid-template-columns:280px 1fr;gap:0;">
+        <!-- Left: Call Stack -->
+        <div style="border-right:1px solid var(--border-2);padding:20px;">
+          <div class="sim-panel-label">Call Stack (top = active)</div>
+          <div class="call-stack" id="call-stack-display" style="min-height:320px;"></div>
+        </div>
+
+        <!-- Right: Details -->
+        <div style="padding:20px;display:flex;flex-direction:column;gap:16px;">
+          <!-- Input tape -->
+          <div>
+            <div class="sim-panel-label">Input Tape</div>
+            <div class="input-tape" id="input-tape"></div>
+          </div>
+
+          <!-- Step description -->
+          <div>
+            <div class="sim-panel-label">Current Action</div>
+            <div class="step-desc" id="step-desc">
+              <div class="desc-label">Ready</div>
+              Press <strong>Next</strong> to start the simulation.
+            </div>
+          </div>
+
+          <!-- Parse tree (SVG) -->
+          <div>
+            <div class="sim-panel-label">Parse Tree (growing)</div>
+            <div class="tree-container" style="padding:12px;">
+              <svg class="parse-tree-svg" id="parse-tree-svg" viewBox="0 0 700 320"></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step Log -->
+      <div style="padding:16px;border-top:1px solid var(--border-2);">
+        <div class="sim-panel-label" style="margin-bottom:8px;">Step Log</div>
+        <div class="step-log" id="step-log"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════
+     PAGE NAV
+═══════════════════════════════════════════ -->
+<div class="page-nav">
+  <a href="derivations.html" class="page-nav-btn">← 4. Derivations</a>
+  <a href="ll1.html" class="page-nav-btn">6. LL(1) →</a>
+</div>
+
+</div><!-- end page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   OVERFLOW DEMO
+══════════════════════════════════════════════════════════ */
+let overflowTimer = null;
+const overflowContainer = document.getElementById('overflow-frames');
+const overflowLabel = document.getElementById('overflow-label');
+
+function resetOverflowDemo() {
+  clearInterval(overflowTimer);
+  overflowContainer.innerHTML = '';
+  overflowLabel.classList.remove('visible');
+}
+
+function runOverflowDemo() {
+  resetOverflowDemo();
+  let depth = 0;
+  const maxDepth = 10;
+  overflowTimer = setInterval(() => {
+    if (depth >= maxDepth) {
+      clearInterval(overflowTimer);
+      // Make all frames flash red
+      const frames = overflowContainer.querySelectorAll('.overflow-frame');
+      frames.forEach((f, i) => {
+        setTimeout(() => f.classList.add('exploding'), i * 40);
+      });
+      setTimeout(() => overflowLabel.classList.add('visible'), 500);
+      return;
+    }
+    const div = document.createElement('div');
+    div.className = 'overflow-frame';
+    const indent = '  '.repeat(depth);
+    div.textContent = indent + 'E() {  // calling E() again...';
+    overflowContainer.prepend(div);
+    depth++;
+  }, 280);
+}
+
+/* ══════════════════════════════════════════════════════════
+   LEFT RECURSION REMOVAL — STEP ANIMATOR
+══════════════════════════════════════════════════════════ */
+let lrStep = 0;
+const lrTotalSteps = 3;
+
+function lrUpdateDisplay() {
+  document.querySelectorAll('.transform-step').forEach((el, i) => {
+    el.classList.toggle('active', i === lrStep);
+  });
+  document.getElementById('lr-counter').textContent = `Step ${lrStep + 1} / ${lrTotalSteps}`;
+  document.getElementById('lr-prev').disabled = lrStep === 0;
+  document.getElementById('lr-next').disabled = lrStep === lrTotalSteps - 1;
+}
+
+function lrNext() {
+  if (lrStep < lrTotalSteps - 1) { lrStep++; lrUpdateDisplay(); }
+}
+function lrPrev() {
+  if (lrStep > 0) { lrStep--; lrUpdateDisplay(); }
+}
+function lrReset() {
+  lrStep = 0; lrUpdateDisplay();
+}
+
+/* ══════════════════════════════════════════════════════════
+   CALL STACK SIMULATION
+══════════════════════════════════════════════════════════ */
+
+// Each simulation step: { stack: [], pos: int, tokens_consumed: int, desc: str, type: str, treeNodes: [...] }
+const INPUT_TOKENS = ['id', '+', 'id', '*', 'id'];
+
+const SIM_STEPS = [
+  // step 0: initial
+  { stack: [],           consumed: 0, desc: 'Press Next to begin parsing <strong>id + id * id</strong>', type: 'ready',
+    label: 'Start', treeVisible: [] },
+  // step 1: E() called
+  { stack: ['E'],        consumed: 0, desc: '<strong>E()</strong> called — the entry point. E → T E\'', type: 'call',
+    label: 'E() called', treeVisible: ['E'] },
+  // step 2: T() called
+  { stack: ['E','T'],    consumed: 0, desc: '<strong>T()</strong> called from E(). T → F T\'', type: 'call',
+    label: 'T() called from E()', treeVisible: ['E','T'] },
+  // step 3: F() called
+  { stack: ['E','T','F'], consumed: 0, desc: '<strong>F()</strong> called from T(). Peek = <em>id</em>, so apply F → id', type: 'call',
+    label: 'F() called from T()', treeVisible: ['E','T','F'] },
+  // step 4: match id
+  { stack: ['E','T','F'], consumed: 1, desc: '<strong>match("id")</strong> — token <em>id</em> consumed ✓', type: 'match',
+    label: 'match("id")', treeVisible: ['E','T','F','id1'] },
+  // step 5: F returns
+  { stack: ['E','T'],    consumed: 1, desc: '<strong>F()</strong> returns — id successfully matched', type: 'return',
+    label: 'F() returns', treeVisible: ['E','T','F','id1'] },
+  // step 6: T_prime called
+  { stack: ['E','T','T\''], consumed: 1, desc: '<strong>T\'()</strong> called — peek = <em>+</em>, not <em>*</em>, so T\' → ε (do nothing)', type: 'epsilon',
+    label: 'T\'() → ε', treeVisible: ['E','T','F','id1','Tp','eps1'] },
+  // step 7: T_prime returns
+  { stack: ['E','T'],    consumed: 1, desc: '<strong>T\'()</strong> returns (ε)', type: 'return',
+    label: 'T\'() returns (ε)', treeVisible: ['E','T','F','id1','Tp','eps1'] },
+  // step 8: T returns
+  { stack: ['E'],        consumed: 1, desc: '<strong>T()</strong> returns — first T complete', type: 'return',
+    label: 'T() returns', treeVisible: ['E','T','F','id1','Tp','eps1'] },
+  // step 9: E_prime called
+  { stack: ['E','E\''],  consumed: 1, desc: '<strong>E\'()</strong> called — peek = <em>+</em>, so apply E\' → + T E\'', type: 'call',
+    label: 'E\'() called, peek = "+"', treeVisible: ['E','T','F','id1','Tp','eps1','Ep'] },
+  // step 10: match +
+  { stack: ['E','E\''],  consumed: 2, desc: '<strong>match("+")</strong> — token <em>+</em> consumed ✓', type: 'match',
+    label: 'match("+")', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus'] },
+  // step 11: T called again
+  { stack: ['E','E\'','T'], consumed: 2, desc: '<strong>T()</strong> called — second term: id * id', type: 'call',
+    label: 'T() called (2nd term)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2'] },
+  // step 12: F called
+  { stack: ['E','E\'','T','F'], consumed: 2, desc: '<strong>F()</strong> called — peek = <em>id</em>', type: 'call',
+    label: 'F() called', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2'] },
+  // step 13: match second id
+  { stack: ['E','E\'','T','F'], consumed: 3, desc: '<strong>match("id")</strong> — second <em>id</em> consumed ✓', type: 'match',
+    label: 'match("id") 2nd', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2'] },
+  // step 14: F returns
+  { stack: ['E','E\'','T'], consumed: 3, desc: '<strong>F()</strong> returns', type: 'return',
+    label: 'F() returns', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2'] },
+  // step 15: T_prime called, peek = *
+  { stack: ['E','E\'','T','T\''], consumed: 3, desc: '<strong>T\'()</strong> called — peek = <em>*</em>, apply T\' → * F T\'', type: 'call',
+    label: 'T\'() sees "*"', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2'] },
+  // step 16: match *
+  { stack: ['E','E\'','T','T\''], consumed: 4, desc: '<strong>match("*")</strong> — token <em>*</em> consumed ✓', type: 'match',
+    label: 'match("*")', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star'] },
+  // step 17: F called
+  { stack: ['E','E\'','T','T\'','F'], consumed: 4, desc: '<strong>F()</strong> called — third factor', type: 'call',
+    label: 'F() called (3rd)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3'] },
+  // step 18: match third id
+  { stack: ['E','E\'','T','T\'','F'], consumed: 5, desc: '<strong>match("id")</strong> — third <em>id</em> consumed ✓', type: 'match',
+    label: 'match("id") 3rd', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3'] },
+  // step 19: F returns
+  { stack: ['E','E\'','T','T\''], consumed: 5, desc: '<strong>F()</strong> returns', type: 'return',
+    label: 'F() returns', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3'] },
+  // step 20: T_prime again — epsilon
+  { stack: ['E','E\'','T','T\''], consumed: 5, desc: '<strong>T\'()</strong> — peek = <em>$</em>, not *, so T\' → ε', type: 'epsilon',
+    label: 'T\'() → ε (peek=$)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3','eps2'] },
+  // step 21: T' returns
+  { stack: ['E','E\'','T'], consumed: 5, desc: '<strong>T\'()</strong> returns (ε)', type: 'return',
+    label: 'T\'() returns (ε)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3','eps2'] },
+  // step 22: T returns
+  { stack: ['E','E\''],  consumed: 5, desc: '<strong>T()</strong> returns — second T complete (id * id)', type: 'return',
+    label: 'T() returns (2nd)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3','eps2'] },
+  // step 23: E_prime recursive — peek = $, epsilon
+  { stack: ['E','E\'','E\''], consumed: 5, desc: '<strong>E\'()</strong> called recursively — peek = <em>$</em>, E\' → ε', type: 'epsilon',
+    label: 'E\'() → ε (peek=$)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3','eps2','Ep2','eps3'] },
+  // step 24: E' returns
+  { stack: ['E','E\''],  consumed: 5, desc: '<strong>E\'()</strong> returns (ε)', type: 'return',
+    label: 'E\'() returns (ε)', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3','eps2','Ep2','eps3'] },
+  // step 25: E' returns (outer)
+  { stack: ['E'],        consumed: 5, desc: '<strong>E\'()</strong> (outer) returns — all + terms done', type: 'return',
+    label: 'E\'() (outer) returns', treeVisible: ['E','T','F','id1','Tp','eps1','Ep','plus','T2','F2','id2','Tp2','star','F3','id3','eps2','Ep2','eps3'] },
+  // step 26: E returns — Accept
+  { stack: [],           consumed: 5, desc: '<strong>E()</strong> returns — all input consumed. ✅ <strong>ACCEPT!</strong>', type: 'accept',
+    label: '✅ ACCEPT!', treeVisible: 'all' },
+];
+
+// Frame colors by type
+const FRAME_COLORS = {
+  call: 'var(--primary)',
+  match: 'var(--shift)',
+  return: 'var(--goto)',
+  epsilon: 'var(--text-dim)',
+  accept: 'var(--accept)',
+  ready: 'var(--text-dim)'
+};
+
+// Build input tape
+function buildTape(consumedCount) {
+  const tape = document.getElementById('input-tape');
+  tape.innerHTML = '';
+  INPUT_TOKENS.forEach((tok, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'tape-cell' +
+      (i < consumedCount ? ' consumed' : '') +
+      (i === consumedCount ? ' current' : '');
+    cell.textContent = tok;
+    tape.appendChild(cell);
+  });
+  // $ end marker
+  const dollar = document.createElement('div');
+  dollar.className = 'tape-cell' + (consumedCount >= INPUT_TOKENS.length ? ' current' : '');
+  dollar.textContent = '$';
+  tape.appendChild(dollar);
+}
+
+// Build call stack display
+function buildCallStack(stack, stepType) {
+  const el = document.getElementById('call-stack-display');
+  el.innerHTML = '';
+  if (stack.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:var(--text-dim);font-size:0.82rem;padding:8px;font-family:monospace;text-align:center;';
+    empty.textContent = stepType === 'accept' ? '✅ Stack empty — Accept!' : '(empty)';
+    el.appendChild(empty);
+    return;
+  }
+  stack.forEach((name, i) => {
+    const frame = document.createElement('div');
+    const isTop = i === stack.length - 1;
+    frame.className = 'stack-frame' + (isTop ? ' active' : '');
+    frame.innerHTML = `<span class="frame-name">${name}()</span><span class="frame-info">${isTop ? '◄ active' : `depth ${i}`}</span>`;
+    el.appendChild(frame);
+  });
+}
+
+// Build parse tree SVG
+const TREE_NODES = {
+  'E':   { x: 350, y: 30,  label: 'E',    color: '#6c63ff', terminal: false },
+  'T':   { x: 180, y: 90,  label: 'T',    color: '#6c63ff', terminal: false },
+  'Ep':  { x: 490, y: 90,  label: "E'",   color: '#6c63ff', terminal: false },
+  'F':   { x: 100, y: 160, label: 'F',    color: '#6c63ff', terminal: false },
+  'Tp':  { x: 240, y: 160, label: "T'",   color: '#6c63ff', terminal: false },
+  'id1': { x: 100, y: 225, label: 'id',   color: '#22c55e', terminal: true },
+  'eps1':{ x: 240, y: 225, label: 'ε',    color: '#64748b', terminal: true },
+  'plus':{ x: 430, y: 160, label: '+',    color: '#22c55e', terminal: true },
+  'T2':  { x: 520, y: 160, label: 'T',    color: '#6c63ff', terminal: false },
+  'Ep2': { x: 620, y: 160, label: "E'",   color: '#6c63ff', terminal: false },
+  'F2':  { x: 460, y: 230, label: 'F',    color: '#6c63ff', terminal: false },
+  'Tp2': { x: 565, y: 230, label: "T'",   color: '#6c63ff', terminal: false },
+  'eps3':{ x: 620, y: 230, label: 'ε',    color: '#64748b', terminal: true },
+  'id2': { x: 455, y: 295, label: 'id',   color: '#22c55e', terminal: true },
+  'star':{ x: 540, y: 295, label: '*',    color: '#22c55e', terminal: true },
+  'F3':  { x: 600, y: 295, label: 'F',    color: '#6c63ff', terminal: false },
+  'eps2':{ x: 660, y: 295, label: 'ε',    color: '#64748b', terminal: true },
+  'id3': { x: 600, y: 320, label: 'id',   color: '#22c55e', terminal: true },
+};
+
+const TREE_EDGES = [
+  ['E',  'T'],  ['E',  'Ep'],
+  ['T',  'F'],  ['T',  'Tp'],
+  ['F',  'id1'],['Tp', 'eps1'],
+  ['Ep', 'plus'],['Ep', 'T2'], ['Ep', 'Ep2'],
+  ['T2', 'F2'], ['T2', 'Tp2'],
+  ['F2', 'id2'],
+  ['Tp2','star'],['Tp2','F3'], ['Tp2','eps2'],
+  ['F3', 'id3'],
+  ['Ep2','eps3'],
+];
+
+function buildParseTree(visible) {
+  const svg = document.getElementById('parse-tree-svg');
+  svg.innerHTML = '';
+  if (!visible || visible.length === 0) return;
+
+  const visSet = visible === 'all' ? new Set(Object.keys(TREE_NODES)) : new Set(visible);
+
+  // Draw edges first
+  TREE_EDGES.forEach(([from, to]) => {
+    if (visSet.has(from) && visSet.has(to)) {
+      const fn = TREE_NODES[from], tn = TREE_NODES[to];
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', fn.x); line.setAttribute('y1', fn.y + 14);
+      line.setAttribute('x2', tn.x); line.setAttribute('y2', tn.y - 14);
+      line.setAttribute('stroke', 'rgba(255,255,255,0.18)');
+      line.setAttribute('stroke-width', '1.5');
+      svg.appendChild(line);
+    }
+  });
+
+  // Draw nodes
+  Object.entries(TREE_NODES).forEach(([key, node]) => {
+    if (!visSet.has(key)) return;
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'tree-node');
+    g.setAttribute('transform', `translate(${node.x},${node.y})`);
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('r', node.terminal ? 13 : 16);
+    circle.setAttribute('fill', node.terminal ? 'rgba(34,197,94,0.18)' : 'rgba(108,99,255,0.22)');
+    circle.setAttribute('stroke', node.color);
+    circle.setAttribute('stroke-width', '2');
+
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'middle');
+    text.setAttribute('fill', node.color);
+    text.setAttribute('font-size', node.terminal ? '11' : '12');
+    text.setAttribute('font-weight', '700');
+    text.setAttribute('font-family', 'JetBrains Mono, monospace');
+    text.textContent = node.label;
+
+    g.appendChild(circle);
+    g.appendChild(text);
+    svg.appendChild(g);
+  });
+}
+
+// Append to step log
+function logStep(step) {
+  const log = document.getElementById('step-log');
+  const entry = document.createElement('div');
+  const typeMap = {
+    call: 'log-call', match: 'log-match', return: 'log-return',
+    epsilon: 'log-epsilon', accept: 'log-accept', ready: ''
+  };
+  entry.className = `log-entry ${typeMap[step.type] || ''}`;
+  entry.innerHTML = `<span style="color:var(--text-dim);margin-right:8px;">[${simIdx}]</span> ${step.label}`;
+  log.appendChild(entry);
+  log.scrollTop = log.scrollHeight;
+}
+
+// Simulation state
+let simIdx = 0;
+let simTimer = null;
+let simPlaying = false;
+
+function simRender() {
+  const step = SIM_STEPS[simIdx];
+  buildCallStack(step.stack, step.type);
+  buildTape(step.consumed);
+  buildParseTree(step.treeVisible);
+
+  const desc = document.getElementById('step-desc');
+  desc.innerHTML = `<div class="desc-label">${step.label}</div>${step.desc}`;
+
+  const border = FRAME_COLORS[step.type] || 'var(--primary)';
+  desc.style.borderLeftColor = border;
+
+  document.getElementById('sim-counter').textContent = `Step ${simIdx + 1} / ${SIM_STEPS.length}`;
+  document.getElementById('sim-prev').disabled = simIdx === 0;
+  document.getElementById('sim-next').disabled = simIdx === SIM_STEPS.length - 1;
+  document.getElementById('sim-play').textContent = simPlaying ? '⏸ Pause' : '▶ Auto Play';
+  document.getElementById('sim-play').classList.toggle('active', simPlaying);
+}
+
+function simNext() {
+  if (simIdx < SIM_STEPS.length - 1) {
+    simIdx++;
+    logStep(SIM_STEPS[simIdx]);
+    simRender();
+  } else {
+    simStopPlay();
+  }
+}
+function simPrev() {
+  if (simIdx > 0) { simIdx--; simRender(); }
+}
+function simReset() {
+  simStopPlay();
+  simIdx = 0;
+  document.getElementById('step-log').innerHTML = '';
+  simRender();
+}
+function simTogglePlay() {
+  if (simPlaying) { simStopPlay(); return; }
+  simPlaying = true;
+  simRender();
+  const speed = parseInt(document.getElementById('sim-speed').value) || 1200;
+  simTimer = setInterval(() => {
+    if (simIdx >= SIM_STEPS.length - 1) { simStopPlay(); return; }
+    simNext();
+  }, speed);
+}
+function simStopPlay() {
+  simPlaying = false;
+  clearInterval(simTimer);
+  simTimer = null;
+  const btn = document.getElementById('sim-play');
+  if (btn) { btn.textContent = '▶ Auto Play'; btn.classList.remove('active'); }
+}
+
+// Inject controls HTML
+document.getElementById('sim-controls-html').innerHTML = `
+  <button class="anim-btn" id="sim-reset" onclick="simReset()">↺ Reset</button>
+  <button class="anim-btn" id="sim-prev" onclick="simPrev()" disabled>◀ Prev</button>
+  <button class="anim-btn" id="sim-next" onclick="simNext()">Next ▶</button>
+  <button class="anim-btn" id="sim-play" onclick="simTogglePlay()">▶ Auto Play</button>
+  <span class="speed-label">Speed:</span>
+  <select class="speed-select" id="sim-speed">
+    <option value="1800">Slow</option>
+    <option value="1200" selected>Normal</option>
+    <option value="700">Fast</option>
+    <option value="300">Very Fast</option>
+  </select>
+  <span class="step-counter" id="sim-counter">Step 1 / ${SIM_STEPS.length}</span>
+`;
+
+// Initial render
+simRender();
+lrUpdateDisplay();
+</script>
+</body>
+</html>

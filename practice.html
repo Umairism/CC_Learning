@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Practice & Self-Test — Compiler Construction</title>
+  <meta name="description" content="Practice problems for compiler parsing: FIRST sets, FOLLOW sets, LL(1) tables, LR(0) items, SLR tables with step-by-step revealed solutions and interactive quiz.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Practice Problem Cards ── */
+    .problem-card {
+      background: var(--surface);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 32px;
+    }
+    .problem-header {
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border-2);
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .problem-num {
+      min-width: 44px; height: 44px;
+      border-radius: 50%;
+      background: var(--primary-dim);
+      border: 2px solid rgba(108,99,255,0.35);
+      color: var(--primary);
+      font-size: 1rem; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'JetBrains Mono', monospace;
+      flex-shrink: 0;
+    }
+    .problem-header-text h3 {
+      font-size: 1rem; margin-bottom: 4px; color: var(--text);
+    }
+    .problem-header-text p { font-size: 0.82rem; color: var(--text-dim); margin: 0; }
+    .problem-body { padding: 24px; }
+    .problem-task {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin: 16px 0;
+      line-height: 1.7;
+    }
+    .problem-task strong { color: var(--primary); }
+
+    /* Reveal button */
+    .reveal-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      background: var(--primary-dim);
+      border: 1px solid rgba(108,99,255,0.35);
+      border-radius: var(--radius-sm);
+      color: var(--primary);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: 'Inter', sans-serif;
+    }
+    .reveal-btn:hover { background: rgba(108,99,255,0.25); border-color: var(--primary); }
+    .reveal-btn.revealed { background: var(--shift-bg); border-color: var(--shift-border); color: var(--shift); }
+
+    /* Solution panel */
+    .solution-panel {
+      display: none;
+      background: var(--code-bg);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius);
+      margin-top: 20px;
+      overflow: hidden;
+    }
+    .solution-panel.open { display: block; animation: slide-down 0.3s ease; }
+    @keyframes slide-down {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .solution-header {
+      background: var(--shift-bg);
+      border-bottom: 1px solid var(--shift-border);
+      padding: 10px 18px;
+      font-size: 0.8rem; font-weight: 700; color: var(--shift);
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .solution-body { padding: 20px; }
+
+    .sol-step {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 16px;
+      align-items: flex-start;
+    }
+    .sol-step-num {
+      min-width: 24px; height: 24px;
+      background: var(--primary-dim);
+      color: var(--primary);
+      border-radius: 50%;
+      font-size: 0.72rem; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; margin-top: 2px;
+    }
+    .sol-step-content { flex: 1; }
+    .sol-step-content h4 { font-size: 0.88rem; margin-bottom: 6px; color: var(--text); }
+    .sol-step-content p { font-size: 0.83rem; margin-bottom: 4px; color: var(--text-muted); }
+    .sol-result {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+      color: var(--text);
+      margin: 4px 2px;
+    }
+    .sol-result .set-name { color: #93c5fd; }
+    .sol-result .set-val  { color: var(--shift); }
+
+    /* ── Exam Tips ── */
+    .tips-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 20px;
+    }
+    .tip-card {
+      background: var(--surface);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      position: relative;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .tip-card:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .tip-card .tip-icon {
+      font-size: 1.4rem; margin-bottom: 12px; display: block;
+    }
+    .tip-card h4 { font-size: 0.9rem; margin-bottom: 8px; color: var(--text); }
+    .tip-card p { font-size: 0.82rem; color: var(--text-muted); line-height: 1.6; }
+    .tip-num {
+      position: absolute; top: 12px; right: 16px;
+      font-size: 0.72rem; font-weight: 700;
+      color: var(--primary); font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Quiz Section ── */
+    .quiz-card {
+      background: var(--surface);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .quiz-question {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .quiz-question .q-num {
+      font-size: 0.72rem; font-weight: 700;
+      color: var(--primary); letter-spacing: 0.08em;
+      text-transform: uppercase; margin-bottom: 8px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .quiz-question .q-text { font-size: 0.95rem; font-weight: 600; color: var(--text); }
+    .quiz-options {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 16px 24px;
+    }
+    @media (max-width: 600px) { .quiz-options { grid-template-columns: 1fr; } }
+    .quiz-opt {
+      padding: 12px 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-sm);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: left;
+      font-family: 'Inter', sans-serif;
+    }
+    .quiz-opt:hover:not(.locked) { border-color: var(--primary); color: var(--text); background: var(--primary-dim); }
+    .quiz-opt.correct { background: var(--shift-bg); border-color: var(--shift-border); color: var(--shift); font-weight: 600; }
+    .quiz-opt.wrong   { background: var(--conflict-bg); border-color: var(--conflict-border); color: var(--conflict); }
+    .quiz-opt.locked  { cursor: default; }
+
+    .quiz-explanation {
+      display: none;
+      padding: 14px 24px;
+      background: var(--code-bg);
+      border-top: 1px solid var(--border);
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .quiz-explanation.open { display: block; animation: slide-down 0.3s ease; }
+    .quiz-explanation strong { color: var(--text); }
+
+    /* Score display */
+    #quiz-score-display {
+      background: var(--surface);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      text-align: center;
+      display: none;
+    }
+    #quiz-score-display.open { display: block; animation: slide-down 0.4s ease; }
+    #quiz-score-num { font-size: 3rem; font-weight: 800; color: var(--primary); font-family: 'JetBrains Mono', monospace; }
+
+    /* How to use banner */
+    .how-banner {
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      margin-bottom: 40px;
+    }
+    .how-banner .how-icon { font-size: 2rem; flex-shrink: 0; }
+    .how-banner h3 { font-size: 1rem; color: var(--text); margin-bottom: 8px; }
+    .how-banner p { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 4px; }
+
+    /* State table styling for LR problems */
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    /* Simulation for parsing trace */
+    .parse-trace {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem;
+    }
+    .trace-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 0;
+    }
+    .trace-row:first-child { font-weight: 700; color: var(--text-muted); font-size: 0.75rem; padding-bottom: 8px; }
+    .trace-row .tc-stack { color: var(--text); }
+    .trace-row .tc-input { color: var(--text-dim); }
+    .trace-row .tc-action { }
+    .tc-shift  { color: var(--shift); }
+    .tc-reduce { color: var(--reduce); }
+    .tc-accept { color: var(--accept); font-weight: 700; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link active">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+
+  <!-- HERO -->
+  <div class="page-hero">
+    <div class="page-badge">✏️ Chapter 12</div>
+    <h1>Practice &amp; Self-Test</h1>
+    <p>Apply what you learned — work through each problem yourself before revealing the step-by-step solution.</p>
+  </div>
+
+  <!-- HOW TO USE -->
+  <div class="container-wide" style="padding-top: 32px;">
+    <div class="how-banner">
+      <div class="how-icon">📖</div>
+      <div>
+        <h3>How to Use This Page</h3>
+        <p>1. <strong style="color:var(--text);">Read the problem</strong> — understand the grammar and what's being asked.</p>
+        <p>2. <strong style="color:var(--text);">Try it yourself</strong> — pause and work through it on paper before looking at the answer.</p>
+        <p>3. <strong style="color:var(--text);">Click "Reveal Solution"</strong> — the step-by-step answer will slide open.</p>
+        <p>4. <strong style="color:var(--text);">Take the quiz</strong> — 5 interactive multiple-choice questions at the end.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTION 1: Practice Problems -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Practice Problems</div>
+        <h2>Work-Through Problems</h2>
+        <p>Five complete problems covering FIRST sets, FOLLOW sets, LL(1) tables, LR(0) items, and SLR parsing.</p>
+      </div>
+
+      <!-- ══ PROBLEM 1: FIRST Sets ══ -->
+      <div class="problem-card">
+        <div class="problem-header">
+          <div class="problem-num">1</div>
+          <div class="problem-header-text">
+            <h3>Computing FIRST Sets</h3>
+            <p>Topic: FIRST set algorithm from scratch</p>
+          </div>
+          <span class="tag tag-primary" style="margin-left:auto;">FIRST</span>
+        </div>
+        <div class="problem-body">
+          <p style="margin-bottom:12px;">Given the following grammar <strong style="color:var(--text);">G</strong>:</p>
+          <div class="grammar-box">
+            <div class="prod"><span class="nt">S</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">AB</span><span class="sep"> | </span><span class="t">b</span><span class="nt">C</span></div>
+            <div class="prod"><span class="nt">A</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">A</span><span class="sep"> | </span><span class="eps">ε</span></div>
+            <div class="prod"><span class="nt">B</span><span class="arrow"> → </span><span class="t">b</span><span class="nt">B</span><span class="sep"> | </span><span class="t">d</span></div>
+            <div class="prod"><span class="nt">C</span><span class="arrow"> → </span><span class="t">c</span><span class="nt">C</span><span class="sep"> | </span><span class="eps">ε</span></div>
+          </div>
+          <div class="problem-task">
+            <strong>Task:</strong> Compute <strong>FIRST(S)</strong>, <strong>FIRST(A)</strong>, <strong>FIRST(B)</strong>, and <strong>FIRST(C)</strong>.<br><br>
+            <em>Hint: Start with terminal productions, then work through each nonterminal. Remember: ε propagates only if ALL symbols before the current position can derive ε.</em>
+          </div>
+          <button class="reveal-btn" onclick="toggleSolution('sol1', this)">
+            <span>👁</span> Reveal Solution
+          </button>
+          <div class="solution-panel" id="sol1">
+            <div class="solution-header">✅ Step-by-Step Solution — FIRST Sets</div>
+            <div class="solution-body">
+              <div class="sol-step">
+                <div class="sol-step-num">1</div>
+                <div class="sol-step-content">
+                  <h4>FIRST of Terminals</h4>
+                  <p>By definition, FIRST of any terminal is itself: FIRST(a)={a}, FIRST(b)={b}, FIRST(c)={c}, FIRST(d)={d}</p>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">2</div>
+                <div class="sol-step-content">
+                  <h4>Compute FIRST(A)</h4>
+                  <p><strong>A → aA:</strong> production starts with terminal 'a', so add <span class="sym-t">a</span> to FIRST(A).</p>
+                  <p><strong>A → ε:</strong> production is ε, so add <span class="sym-t">ε</span> to FIRST(A).</p>
+                  <div class="sol-result"><span class="set-name">FIRST(A)</span> = <span class="set-val">{a, ε}</span></div>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">3</div>
+                <div class="sol-step-content">
+                  <h4>Compute FIRST(B)</h4>
+                  <p><strong>B → bB:</strong> starts with terminal 'b', add <span class="sym-t">b</span>.</p>
+                  <p><strong>B → d:</strong> terminal 'd', add <span class="sym-t">d</span>. Note: B cannot derive ε.</p>
+                  <div class="sol-result"><span class="set-name">FIRST(B)</span> = <span class="set-val">{b, d}</span></div>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">4</div>
+                <div class="sol-step-content">
+                  <h4>Compute FIRST(C)</h4>
+                  <p><strong>C → cC:</strong> starts with terminal 'c', add <span class="sym-t">c</span>.</p>
+                  <p><strong>C → ε:</strong> add <span class="sym-t">ε</span>. So C can derive ε.</p>
+                  <div class="sol-result"><span class="set-name">FIRST(C)</span> = <span class="set-val">{c, ε}</span></div>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">5</div>
+                <div class="sol-step-content">
+                  <h4>Compute FIRST(S)</h4>
+                  <p><strong>S → aAB:</strong> starts with terminal 'a', add <span class="sym-t">a</span>. (We don't look further because 'a' is a terminal.)</p>
+                  <p><strong>S → bC:</strong> starts with terminal 'b', add <span class="sym-t">b</span>. (C can derive ε, but S→bC starts with 'b' not C.)</p>
+                  <p>Does S derive ε? No — both alternatives start with a terminal (a or b), so S→ε is impossible.</p>
+                  <div class="sol-result"><span class="set-name">FIRST(S)</span> = <span class="set-val">{a, b}</span></div>
+                </div>
+              </div>
+
+              <div style="margin-top:16px; padding:14px; background:var(--surface-2); border-radius:var(--radius); border:1px solid var(--border-2);">
+                <div style="font-size:0.8rem; font-weight:700; color:var(--primary); margin-bottom:10px; font-family:'JetBrains Mono',monospace;">FINAL ANSWERS</div>
+                <div class="sets-grid">
+                  <div class="set-card"><div class="set-name">FIRST(S)</div><div class="set-val">{ a, b }</div></div>
+                  <div class="set-card"><div class="set-name">FIRST(A)</div><div class="set-val">{ a, <span class="set-eps">ε</span> }</div></div>
+                  <div class="set-card"><div class="set-name">FIRST(B)</div><div class="set-val">{ b, d }</div></div>
+                  <div class="set-card"><div class="set-name">FIRST(C)</div><div class="set-val">{ c, <span class="set-eps">ε</span> }</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ PROBLEM 2: FOLLOW Sets ══ -->
+      <div class="problem-card">
+        <div class="problem-header">
+          <div class="problem-num">2</div>
+          <div class="problem-header-text">
+            <h3>Computing FOLLOW Sets</h3>
+            <p>Topic: FOLLOW set algorithm using three rules</p>
+          </div>
+          <span class="tag tag-reduce">FOLLOW</span>
+        </div>
+        <div class="problem-body">
+          <p style="margin-bottom:12px;">Using the same grammar as Problem 1:</p>
+          <div class="grammar-box">
+            <div class="prod"><span class="nt">S</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">AB</span><span class="sep"> | </span><span class="t">b</span><span class="nt">C</span></div>
+            <div class="prod"><span class="nt">A</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">A</span><span class="sep"> | </span><span class="eps">ε</span></div>
+            <div class="prod"><span class="nt">B</span><span class="arrow"> → </span><span class="t">b</span><span class="nt">B</span><span class="sep"> | </span><span class="t">d</span></div>
+            <div class="prod"><span class="nt">C</span><span class="arrow"> → </span><span class="t">c</span><span class="nt">C</span><span class="sep"> | </span><span class="eps">ε</span></div>
+          </div>
+          <div class="problem-task">
+            <strong>Task:</strong> Compute <strong>FOLLOW(S)</strong>, <strong>FOLLOW(A)</strong>, <strong>FOLLOW(B)</strong>, and <strong>FOLLOW(C)</strong>.<br><br>
+            <strong>Three FOLLOW rules:</strong><br>
+            R1: $ ∈ FOLLOW(S) — where S is the start symbol.<br>
+            R2: A → αBβ: FIRST(β)\{ε} ⊆ FOLLOW(B).<br>
+            R3: A → αB or A → αBβ with ε ∈ FIRST(β): FOLLOW(A) ⊆ FOLLOW(B).
+          </div>
+          <button class="reveal-btn" onclick="toggleSolution('sol2', this)">
+            <span>👁</span> Reveal Solution
+          </button>
+          <div class="solution-panel" id="sol2">
+            <div class="solution-header">✅ Step-by-Step Solution — FOLLOW Sets</div>
+            <div class="solution-body">
+              <div class="sol-step">
+                <div class="sol-step-num">1</div>
+                <div class="sol-step-content">
+                  <h4>Rule 1: Start Symbol</h4>
+                  <p>S is the start symbol → <span class="sym-t" style="color:var(--reduce);">$</span> ∈ FOLLOW(S)</p>
+                  <div class="sol-result"><span class="set-name">FOLLOW(S)</span> = <span class="set-val">{ <span class="set-dollar">$</span> }</span></div>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">2</div>
+                <div class="sol-step-content">
+                  <h4>Compute FOLLOW(A)</h4>
+                  <p><strong>From S → aAB:</strong> A is followed by B. Apply Rule 2: FIRST(B)\{ε} ⊆ FOLLOW(A).</p>
+                  <p>FIRST(B) = {b, d}, no ε, so add {b, d} to FOLLOW(A).</p>
+                  <p><strong>From S → aAB:</strong> Can B derive ε? No (FIRST(B) has no ε). So Rule 3 doesn't apply here.</p>
+                  <p><strong>From A → aA:</strong> A is at the end of the production — Rule 3 applies: FOLLOW(A) ⊆ FOLLOW(A). (Circular, no new info.)</p>
+                  <div class="sol-result"><span class="set-name">FOLLOW(A)</span> = <span class="set-val">{ b, d }</span></div>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">3</div>
+                <div class="sol-step-content">
+                  <h4>Compute FOLLOW(B)</h4>
+                  <p><strong>From S → aAB:</strong> B is at the end of the production → Rule 3: FOLLOW(S) ⊆ FOLLOW(B). Add {$}.</p>
+                  <p><strong>From B → bB:</strong> B is at the end → Rule 3: FOLLOW(B) ⊆ FOLLOW(B). (Circular, no new info.)</p>
+                  <div class="sol-result"><span class="set-name">FOLLOW(B)</span> = <span class="set-val">{ <span class="set-dollar">$</span> }</span></div>
+                </div>
+              </div>
+              <div class="sol-step">
+                <div class="sol-step-num">4</div>
+                <div class="sol-step-content">
+                  <h4>Compute FOLLOW(C)</h4>
+                  <p><strong>From S → bC:</strong> C is at the end of the production → Rule 3: FOLLOW(S) ⊆ FOLLOW(C). Add {$}.</p>
+                  <p><strong>From C → cC:</strong> C is at the end → Rule 3: FOLLOW(C) ⊆ FOLLOW(C). (Circular, no new info.)</p>
+                  <div class="sol-result"><span class="set-name">FOLLOW(C)</span> = <span class="set-val">{ <span class="set-dollar">$</span> }</span></div>
+                </div>
+              </div>
+              <div style="margin-top:16px; padding:14px; background:var(--surface-2); border-radius:var(--radius); border:1px solid var(--border-2);">
+                <div style="font-size:0.8rem; font-weight:700; color:var(--primary); margin-bottom:10px; font-family:'JetBrains Mono',monospace;">FINAL ANSWERS</div>
+                <div class="sets-grid">
+                  <div class="set-card"><div class="set-name">FOLLOW(S)</div><div><span class="set-dollar">$</span></div></div>
+                  <div class="set-card"><div class="set-name">FOLLOW(A)</div><div class="set-val">{ b, d }</div></div>
+                  <div class="set-card"><div class="set-name">FOLLOW(B)</div><div><span class="set-dollar">$</span></div></div>
+                  <div class="set-card"><div class="set-name">FOLLOW(C)</div><div><span class="set-dollar">$</span></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ PROBLEM 3: LL(1) Table ══ -->
+      <div class="problem-card">
+        <div class="problem-header">
+          <div class="problem-num">3</div>
+          <div class="problem-header-text">
+            <h3>LL(1) Parsing Table Construction + Simulation</h3>
+            <p>Topic: Build LL(1) table and trace a parse</p>
+          </div>
+          <span class="tag tag-goto">LL(1)</span>
+        </div>
+        <div class="problem-body">
+          <div class="grammar-box">
+            <div class="prod"><span class="nt">S</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">S</span><span class="sep"> | </span><span class="t">b</span></div>
+          </div>
+          <div class="problem-task">
+            <strong>Tasks:</strong><br>
+            (1) Compute FIRST and FOLLOW for S.<br>
+            (2) Build the complete LL(1) parsing table M[S, ?].<br>
+            (3) Simulate parsing the string <strong style="color:var(--text);">"aab$"</strong> step by step using your table.
+          </div>
+          <button class="reveal-btn" onclick="toggleSolution('sol3', this)">
+            <span>👁</span> Reveal Solution
+          </button>
+          <div class="solution-panel" id="sol3">
+            <div class="solution-header">✅ Step-by-Step Solution — LL(1) Table &amp; Parse</div>
+            <div class="solution-body">
+
+              <div class="sol-step">
+                <div class="sol-step-num">1</div>
+                <div class="sol-step-content">
+                  <h4>FIRST and FOLLOW</h4>
+                  <p><strong>FIRST(aS)</strong> = {a} — starts with terminal 'a'</p>
+                  <p><strong>FIRST(b)</strong> = {b} — just the terminal</p>
+                  <p><strong>FIRST(S)</strong> = {a, b} — union of both productions</p>
+                  <p><strong>FOLLOW(S)</strong> = {$} — S is the start symbol, and nothing follows it in aS except end-of-input; from S→aS, S follows S, circular, same set</p>
+                  <div class="sets-grid" style="margin-top:8px;">
+                    <div class="set-card"><div class="set-name">FIRST(S)</div><div class="set-val">{ a, b }</div></div>
+                    <div class="set-card"><div class="set-name">FOLLOW(S)</div><div><span class="set-dollar">$</span></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">2</div>
+                <div class="sol-step-content">
+                  <h4>LL(1) Table Construction</h4>
+                  <p>Rule: M[A,a] = A→α when a ∈ FIRST(α)</p>
+                  <p><strong>S → aS:</strong> FIRST(aS) = {a} → M[S, a] = S → aS</p>
+                  <p><strong>S → b:</strong>  FIRST(b)  = {b} → M[S, b] = S → b</p>
+                  <p>No ε in any FIRST, so no FOLLOW rule entries needed.</p>
+                  <div class="table-wrapper" style="margin-top:12px;">
+                    <table class="parse-table">
+                      <thead><tr>
+                        <th class="section-action">Non-terminal</th>
+                        <th class="section-action">a</th>
+                        <th class="section-action">b</th>
+                        <th>$</th>
+                      </tr></thead>
+                      <tbody>
+                        <tr>
+                          <td class="state-col">S</td>
+                          <td class="cell-shift">S → aS</td>
+                          <td class="cell-reduce">S → b</td>
+                          <td>—</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p style="margin-top:8px; font-size:0.8rem;">No cell has two entries → grammar IS LL(1) ✓</p>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">3</div>
+                <div class="sol-step-content">
+                  <h4>Parse Simulation: "aab$"</h4>
+                  <p>Stack grows rightward; top-of-stack is leftmost symbol.</p>
+                  <div class="sim-container" style="margin-top:10px;">
+                    <div class="sim-table-wrap">
+                      <table class="sim-table">
+                        <thead><tr>
+                          <th>Stack</th><th>Remaining Input</th><th>Action</th>
+                        </tr></thead>
+                        <tbody>
+                          <tr class="sim-row"><td class="stack-cell">$S</td><td class="input-cell">aab$</td><td class="action-cell action-shift">M[S,a] = S→aS; replace S with aS → stack: $Sa</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">$Sa</td><td class="input-cell">aab$</td><td class="action-cell action-shift">Top is 'a', input is 'a' → match, pop 'a'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">$S</td><td class="input-cell">ab$</td><td class="action-cell action-shift">M[S,a] = S→aS; replace S with aS → stack: $Sa</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">$Sa</td><td class="input-cell">ab$</td><td class="action-cell action-shift">Top is 'a', input is 'a' → match, pop 'a'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">$S</td><td class="input-cell">b$</td><td class="action-cell action-reduce">M[S,b] = S→b; replace S with b → stack: $b</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">$b</td><td class="input-cell">b$</td><td class="action-cell action-shift">Top is 'b', input is 'b' → match, pop 'b'</td></tr>
+                          <tr class="sim-row accept-row"><td class="stack-cell">$</td><td class="input-cell">$</td><td class="action-cell action-accept">Stack = $, Input = $ → ACCEPT ✓</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ PROBLEM 4: LR(0) Items ══ -->
+      <div class="problem-card">
+        <div class="problem-header">
+          <div class="problem-num">4</div>
+          <div class="problem-header-text">
+            <h3>LR(0) Items, Closure &amp; DFA</h3>
+            <p>Topic: Building the LR(0) automaton from scratch</p>
+          </div>
+          <span class="tag tag-conflict">LR(0)</span>
+        </div>
+        <div class="problem-body">
+          <div class="grammar-box">
+            <div class="prod"><span class="nt">S</span><span class="arrow"> → </span><span class="nt">AA</span></div>
+            <div class="prod"><span class="nt">A</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">A</span><span class="sep"> | </span><span class="t">b</span></div>
+          </div>
+          <div class="problem-task">
+            <strong>Tasks:</strong><br>
+            (1) Write the augmented grammar (add S' → S).<br>
+            (2) List all LR(0) items (dot in every position of every production).<br>
+            (3) Compute closure(I0) where I0 = {[S'→•S]}.<br>
+            (4) Draw the complete LR(0) DFA (all states and transitions).
+          </div>
+          <button class="reveal-btn" onclick="toggleSolution('sol4', this)">
+            <span>👁</span> Reveal Solution
+          </button>
+          <div class="solution-panel" id="sol4">
+            <div class="solution-header">✅ Step-by-Step Solution — LR(0) DFA</div>
+            <div class="solution-body">
+
+              <div class="sol-step">
+                <div class="sol-step-num">1</div>
+                <div class="sol-step-content">
+                  <h4>Augmented Grammar</h4>
+                  <div class="grammar-box" style="font-size:0.85rem;">
+                    <div class="prod"><span class="nt">S'</span><span class="arrow"> → </span><span class="nt">S</span><span style="color:var(--primary); margin-left:8px; font-size:0.72rem;">(augmented)</span></div>
+                    <div class="prod"><span class="nt">S</span><span class="arrow"> → </span><span class="nt">AA</span></div>
+                    <div class="prod"><span class="nt">A</span><span class="arrow"> → </span><span class="t">a</span><span class="nt">A</span></div>
+                    <div class="prod"><span class="nt">A</span><span class="arrow"> → </span><span class="t">b</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">2</div>
+                <div class="sol-step-content">
+                  <h4>All LR(0) Items</h4>
+                  <div class="two-col">
+                    <div class="grammar-box" style="font-size:0.8rem; line-height:2.2;">
+                      <div>S' → <span class="dot">•</span>S</div>
+                      <div>S' → S<span class="dot">•</span></div>
+                      <div>S → <span class="dot">•</span>AA</div>
+                      <div>S → A<span class="dot">•</span>A</div>
+                      <div>S → AA<span class="dot">•</span></div>
+                    </div>
+                    <div class="grammar-box" style="font-size:0.8rem; line-height:2.2;">
+                      <div>A → <span class="dot">•</span>aA</div>
+                      <div>A → a<span class="dot">•</span>A</div>
+                      <div>A → aA<span class="dot">•</span></div>
+                      <div>A → <span class="dot">•</span>b</div>
+                      <div>A → b<span class="dot">•</span></div>
+                    </div>
+                  </div>
+                  <p style="margin-top:8px; font-size:0.8rem; color:var(--text-dim);">Total: 10 items (one per position in each production, including augmented)</p>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">3</div>
+                <div class="sol-step-content">
+                  <h4>Compute I0 = closure({S'→•S})</h4>
+                  <p><strong>Start kernel:</strong> { S' → •S }</p>
+                  <p>→ S has dot before S (non-terminal) → add all S-productions with dot at left:</p>
+                  <p>  Add: S → •AA</p>
+                  <p>→ S → •AA has dot before A → add all A-productions:</p>
+                  <p>  Add: A → •aA, A → •b</p>
+                  <p>→ A → •aA has dot before 'a' (terminal). A → •b has dot before 'b' (terminal). No more expansions.</p>
+                  <div class="item-set" style="margin-top:10px;">
+                    <div class="item-set-header"><span class="state-badge">I0</span> closure({S'→•S})</div>
+                    <div class="item-row kernel">S' → <span class="dot">•</span>S</div>
+                    <div class="item-row new-item">S → <span class="dot">•</span>AA</div>
+                    <div class="item-row new-item">A → <span class="dot">•</span>aA</div>
+                    <div class="item-row new-item">A → <span class="dot">•</span>b</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">4</div>
+                <div class="sol-step-content">
+                  <h4>Complete LR(0) DFA — All 8 States</h4>
+                  <div class="state-grid">
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I0</span> Initial</div>
+                      <div class="item-row kernel">S' → •S</div>
+                      <div class="item-row">S → •AA</div>
+                      <div class="item-row">A → •aA</div>
+                      <div class="item-row">A → •b</div>
+                    </div>
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I1</span> GOTO(I0,S)</div>
+                      <div class="item-row kernel highlight">S' → S•</div>
+                      <div class="item-row" style="font-size:0.75rem; color:var(--accept);">⚡ Accept on $</div>
+                    </div>
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I2</span> GOTO(I0,A)</div>
+                      <div class="item-row kernel">S → A•A</div>
+                      <div class="item-row">A → •aA</div>
+                      <div class="item-row">A → •b</div>
+                    </div>
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I3</span> GOTO(I0,a) = GOTO(I2,a) = GOTO(I3,a)</div>
+                      <div class="item-row kernel">A → a•A</div>
+                      <div class="item-row">A → •aA</div>
+                      <div class="item-row">A → •b</div>
+                    </div>
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I4</span> GOTO(I0,b) = GOTO(I2,b) = GOTO(I3,b)</div>
+                      <div class="item-row kernel highlight" style="color:var(--reduce);">A → b•</div>
+                      <div class="item-row" style="font-size:0.75rem; color:var(--reduce);">Reduce A→b on all</div>
+                    </div>
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I5</span> GOTO(I2,A)</div>
+                      <div class="item-row kernel highlight" style="color:var(--reduce);">S → AA•</div>
+                      <div class="item-row" style="font-size:0.75rem; color:var(--reduce);">Reduce S→AA on all</div>
+                    </div>
+
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I6</span> GOTO(I3,A)</div>
+                      <div class="item-row kernel highlight" style="color:var(--reduce);">A → aA•</div>
+                      <div class="item-row" style="font-size:0.75rem; color:var(--reduce);">Reduce A→aA on all</div>
+                    </div>
+
+                  </div>
+
+                  <div style="margin-top:16px; padding:14px; background:var(--surface-2); border-radius:var(--radius); border:1px solid var(--border-2); font-family:'JetBrains Mono',monospace; font-size:0.8rem; line-height:2;">
+                    <div style="color:var(--primary); font-weight:700; margin-bottom:6px;">GOTO TABLE</div>
+                    <div><span style="color:var(--text-muted);">GOTO(I0, S) = I1</span> &nbsp; <span style="color:var(--text-muted);">GOTO(I0, A) = I2</span></div>
+                    <div><span style="color:var(--shift);">GOTO(I0, a) = I3</span> &nbsp; <span style="color:var(--shift);">GOTO(I0, b) = I4</span></div>
+                    <div><span style="color:var(--text-muted);">GOTO(I2, A) = I5</span></div>
+                    <div><span style="color:var(--shift);">GOTO(I2, a) = I3</span> &nbsp; <span style="color:var(--shift);">GOTO(I2, b) = I4</span></div>
+                    <div><span style="color:var(--text-muted);">GOTO(I3, A) = I6</span></div>
+                    <div><span style="color:var(--shift);">GOTO(I3, a) = I3</span> (self-loop) &nbsp; <span style="color:var(--shift);">GOTO(I3, b) = I4</span></div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══ PROBLEM 5: Full SLR Table ══ -->
+      <div class="problem-card">
+        <div class="problem-header">
+          <div class="problem-num">5</div>
+          <div class="problem-header-text">
+            <h3>Full SLR Parsing Table &amp; Parse Trace</h3>
+            <p>Topic: Complete SLR construction and simulation</p>
+          </div>
+          <span class="tag tag-shift">SLR</span>
+        </div>
+        <div class="problem-body">
+          <div class="grammar-box">
+            <div class="prod"><span class="nt">E</span><span class="arrow"> → </span><span class="nt">E</span><span class="t"> + </span><span class="nt">T</span><span class="sep"> | </span><span class="nt">T</span></div>
+            <div class="prod"><span class="nt">T</span><span class="arrow"> → </span><span class="nt">T</span><span class="t"> * id</span><span class="sep"> | </span><span class="t">id</span></div>
+          </div>
+          <div class="problem-task">
+            <strong>Tasks:</strong><br>
+            (1) Write the augmented grammar.<br>
+            (2) Identify FOLLOW sets for E and T.<br>
+            (3) List all LR(0) states (I0–I5).<br>
+            (4) Build the full SLR Action + Goto table.<br>
+            (5) Simulate parsing: <strong style="color:var(--text);">"id + id * id $"</strong>
+          </div>
+          <button class="reveal-btn" onclick="toggleSolution('sol5', this)">
+            <span>👁</span> Reveal Solution
+          </button>
+          <div class="solution-panel" id="sol5">
+            <div class="solution-header">✅ Step-by-Step Solution — SLR Table for E → E+T | T</div>
+            <div class="solution-body">
+
+              <div class="sol-step">
+                <div class="sol-step-num">1</div>
+                <div class="sol-step-content">
+                  <h4>Augmented Grammar</h4>
+                  <div class="grammar-box" style="font-size:0.85rem; line-height:2;">
+                    <div><span style="color:var(--primary);">(0)</span> E' → E</div>
+                    <div><span style="color:var(--primary);">(1)</span> E  → E + T</div>
+                    <div><span style="color:var(--primary);">(2)</span> E  → T</div>
+                    <div><span style="color:var(--primary);">(3)</span> T  → T * id</div>
+                    <div><span style="color:var(--primary);">(4)</span> T  → id</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">2</div>
+                <div class="sol-step-content">
+                  <h4>FOLLOW Sets</h4>
+                  <p><strong>FOLLOW(E'):</strong> {$} (start symbol)</p>
+                  <p><strong>FOLLOW(E):</strong> E' → E: add FOLLOW(E') = {$}; E → E+T: E followed by '+', add {+}; So FOLLOW(E) = {+, $}</p>
+                  <p><strong>FOLLOW(T):</strong> E → E+T: T at end, add FOLLOW(E) = {+, $}; T → T*id: T followed by '*', add {*}; So FOLLOW(T) = {+, *, $}</p>
+                  <div class="sets-grid" style="margin-top:8px;">
+                    <div class="set-card"><div class="set-name">FOLLOW(E)</div><div class="set-val">{ +, <span class="set-dollar">$</span> }</div></div>
+                    <div class="set-card"><div class="set-name">FOLLOW(T)</div><div class="set-val">{ +, *, <span class="set-dollar">$</span> }</div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">3</div>
+                <div class="sol-step-content">
+                  <h4>LR(0) States</h4>
+                  <div class="state-grid">
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I0</span></div>
+                      <div class="item-row kernel">E' → •E</div>
+                      <div class="item-row">E  → •E+T</div>
+                      <div class="item-row">E  → •T</div>
+                      <div class="item-row">T  → •T*id</div>
+                      <div class="item-row">T  → •id</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I1</span> GOTO(I0,E)</div>
+                      <div class="item-row kernel">E' → E•</div>
+                      <div class="item-row">E  → E•+T</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I2</span> GOTO(I0,T)</div>
+                      <div class="item-row kernel">E  → T•</div>
+                      <div class="item-row">T  → T•*id</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I3</span> GOTO(I0,id)</div>
+                      <div class="item-row kernel" style="color:var(--reduce);">T  → id•</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I4</span> GOTO(I1,+)</div>
+                      <div class="item-row kernel">E  → E+•T</div>
+                      <div class="item-row">T  → •T*id</div>
+                      <div class="item-row">T  → •id</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I5</span> GOTO(I2,*)</div>
+                      <div class="item-row kernel">T  → T*•id</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I6</span> GOTO(I4,T)</div>
+                      <div class="item-row kernel" style="color:var(--reduce);">E  → E+T•</div>
+                      <div class="item-row">T  → T•*id</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I7</span> GOTO(I4,id), GOTO(I5,id)</div>
+                      <div class="item-row kernel" style="color:var(--reduce);">T  → id•</div>
+                    </div>
+                    <div class="item-set">
+                      <div class="item-set-header"><span class="state-badge">I8</span> GOTO(I5,id)</div>
+                      <div class="item-row kernel" style="color:var(--reduce);">T  → T*id•</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">4</div>
+                <div class="sol-step-content">
+                  <h4>SLR Action + Goto Table</h4>
+                  <div class="table-wrapper">
+                    <table class="parse-table" style="font-size:0.78rem;">
+                      <thead>
+                        <tr>
+                          <th rowspan="2" class="state-col" style="background:var(--surface-3);">State</th>
+                          <th colspan="4" class="section-action">ACTION</th>
+                          <th colspan="2" class="section-goto divider-col">GOTO</th>
+                        </tr>
+                        <tr>
+                          <th class="section-action">id</th>
+                          <th class="section-action">+</th>
+                          <th class="section-action">*</th>
+                          <th class="section-action">$</th>
+                          <th class="section-goto divider-col">E</th>
+                          <th class="section-goto">T</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr><td class="state-col">0</td><td class="cell-shift">s3</td><td></td><td></td><td></td><td class="cell-goto divider-col">1</td><td class="cell-goto">2</td></tr>
+                        <tr><td class="state-col">1</td><td></td><td class="cell-shift">s4</td><td></td><td class="cell-accept">acc</td><td class="divider-col"></td><td></td></tr>
+                        <tr><td class="state-col">2</td><td></td><td class="cell-reduce">r2</td><td class="cell-shift">s5</td><td class="cell-reduce">r2</td><td class="divider-col"></td><td></td></tr>
+                        <tr><td class="state-col">3</td><td></td><td class="cell-reduce">r4</td><td class="cell-reduce">r4</td><td class="cell-reduce">r4</td><td class="divider-col"></td><td></td></tr>
+                        <tr><td class="state-col">4</td><td class="cell-shift">s7</td><td></td><td></td><td></td><td class="divider-col"></td><td class="cell-goto">6</td></tr>
+                        <tr><td class="state-col">5</td><td class="cell-shift">s8</td><td></td><td></td><td></td><td class="divider-col"></td><td></td></tr>
+                        <tr><td class="state-col">6</td><td></td><td class="cell-reduce">r1</td><td class="cell-shift">s5</td><td class="cell-reduce">r1</td><td class="divider-col"></td><td></td></tr>
+                        <tr><td class="state-col">7</td><td></td><td class="cell-reduce">r4</td><td class="cell-reduce">r4</td><td class="cell-reduce">r4</td><td class="divider-col"></td><td></td></tr>
+                        <tr><td class="state-col">8</td><td></td><td class="cell-reduce">r3</td><td class="cell-reduce">r3</td><td class="cell-reduce">r3</td><td class="divider-col"></td><td></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                  <p style="margin-top:8px; font-size:0.78rem; color:var(--text-dim);">r1=E→E+T, r2=E→T, r3=T→T*id, r4=T→id. No conflicts → grammar is SLR(1) ✓</p>
+                </div>
+              </div>
+
+              <div class="sol-step">
+                <div class="sol-step-num">5</div>
+                <div class="sol-step-content">
+                  <h4>Parse Trace: "id + id * id $"</h4>
+                  <div class="sim-container">
+                    <div class="sim-table-wrap">
+                      <table class="sim-table">
+                        <thead><tr><th>Stack</th><th>Input</th><th>Action</th></tr></thead>
+                        <tbody id="slr-trace-body">
+                          <tr class="sim-row"><td class="stack-cell">0</td><td class="input-cell">id+id*id$</td><td class="action-cell action-shift">s3 — shift 'id'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 id 3</td><td class="input-cell">+id*id$</td><td class="action-cell action-reduce">r4 — reduce T→id (FOLLOW(T)∋+)</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 T 2</td><td class="input-cell">+id*id$</td><td class="action-cell action-reduce">r2 — reduce E→T (FOLLOW(E)∋+)</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1</td><td class="input-cell">+id*id$</td><td class="action-cell action-shift">s4 — shift '+'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1 + 4</td><td class="input-cell">id*id$</td><td class="action-cell action-shift">s7 — shift 'id'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1 + 4 id 7</td><td class="input-cell">*id$</td><td class="action-cell action-reduce">r4 — reduce T→id (FOLLOW(T)∋*)</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1 + 4 T 6</td><td class="input-cell">*id$</td><td class="action-cell action-shift">s5 — shift '*'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1 + 4 T 6 * 5</td><td class="input-cell">id$</td><td class="action-cell action-shift">s8 — shift 'id'</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1 + 4 T 6 * 5 id 8</td><td class="input-cell">$</td><td class="action-cell action-reduce">r3 — reduce T→T*id</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1 + 4 T 6</td><td class="input-cell">$</td><td class="action-cell action-reduce">r1 — reduce E→E+T</td></tr>
+                          <tr class="sim-row"><td class="stack-cell">0 E 1</td><td class="input-cell">$</td><td class="action-cell action-accept">acc — ACCEPT ✓</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- SECTION 2: Exam Tips -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Exam Strategies</div>
+        <h2>Exam Tips &amp; Common Mistakes</h2>
+        <p>Key strategies for tackling parsing problems on exams — based on the most common student errors.</p>
+      </div>
+
+      <div class="tips-grid">
+        <div class="tip-card">
+          <span class="tip-icon">🔢</span>
+          <span class="tip-num">#1</span>
+          <h4>FIRST Set Algorithm</h4>
+          <p>Start from terminals (trivial), then work outward to nonterminals. ε only propagates if <strong>ALL</strong> symbols before the current position can derive ε. A common mistake: forgetting to check the full prefix.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">🌐</span>
+          <span class="tip-num">#2</span>
+          <h4>FOLLOW Circular Dependencies</h4>
+          <p>Always add $ to FOLLOW(S) first. FOLLOW sets can be circular (A appears in B's rule, B in A's). Resolve by taking the union iteratively until the fixed point. Don't panic — just keep iterating.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">⚔️</span>
+          <span class="tip-num">#3</span>
+          <h4>LL(1) Table Conflicts</h4>
+          <p>If M[A,a] would need two entries, the grammar is NOT LL(1). The two root causes: (1) left recursion (E→E+T), (2) common prefixes in alternatives (S→if...|if...else...). Fix with left-factoring or left-recursion elimination.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">🔄</span>
+          <span class="tip-num">#4</span>
+          <h4>LR State Closure</h4>
+          <p>Always compute the <strong>full closure</strong> before computing GOTO. A kernel item [A→α•Bβ] requires adding ALL B-productions with dot at the start. Forgetting closure items is the #1 DFA-building mistake.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">🏆</span>
+          <span class="tip-num">#5</span>
+          <h4>The Canonical SLR vs CLR Example</h4>
+          <p>Grammar: S→L=R|R, L→*R|id, R→L. SLR conflicts in I2 because = ∈ FOLLOW(R). CLR resolves it: [R→L•, {$}] only reduces on $, not '='. This is the exam example — know it cold.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">🧩</span>
+          <span class="tip-num">#6</span>
+          <h4>LALR State Merging</h4>
+          <p>LALR merges CLR states with the same LR(0) core. The only time this introduces conflicts is reduce/reduce: if two merged states have different lookaheads that collide. This is rare in practice but examinable.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">📐</span>
+          <span class="tip-num">#7</span>
+          <h4>Reading the SLR/CLR Table</h4>
+          <p>sN means "shift and push state N". rK means "reduce by production K". Pop 2×|α| entries, push the LHS nonterminal, then do GOTO. Remember: the state at the top after popping is used for GOTO.</p>
+        </div>
+        <div class="tip-card">
+          <span class="tip-icon">⚠️</span>
+          <span class="tip-num">#8</span>
+          <h4>Grammar Class Ordering</h4>
+          <p>LR(0) ⊂ SLR ⊂ LALR ⊂ LR(1). LL(1) ⊂ LALR but is not the same family as LR. For any exam question "which parser handles this grammar", remember: more powerful parsers can always handle simpler grammars.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: Interactive Quiz -->
+  <section class="section">
+    <div class="container-wide">
+      <div class="section-header">
+        <div class="section-label">Self-Test</div>
+        <h2>Quick Quiz — 5 Questions</h2>
+        <p>Test your understanding. Click an answer — you'll see immediately if you're right and why.</p>
+      </div>
+
+      <!-- Q1 -->
+      <div class="quiz-card" id="qcard-1">
+        <div class="quiz-question">
+          <div class="q-num">Question 1 of 5</div>
+          <div class="q-text">Which set is used by SLR but NOT by LR(0) to restrict when to apply a reduction?</div>
+        </div>
+        <div class="quiz-options">
+          <button class="quiz-opt" onclick="answerQuiz(1, this, false, 'A')">A) FIRST sets</button>
+          <button class="quiz-opt" onclick="answerQuiz(1, this, true,  'B')">B) FOLLOW sets</button>
+          <button class="quiz-opt" onclick="answerQuiz(1, this, false, 'C')">C) PREDICT sets</button>
+          <button class="quiz-opt" onclick="answerQuiz(1, this, false, 'D')">D) Lookahead sets</button>
+        </div>
+        <div class="quiz-explanation" id="qexp-1">
+          <strong>✅ Correct Answer: B) FOLLOW sets</strong><br><br>
+          LR(0) reduces on <em>every</em> terminal when a complete item is present — it uses zero lookahead. SLR improves this by only reducing when the current token is in <strong>FOLLOW(A)</strong> for the production A→α. This eliminates many false conflicts but FOLLOW sets can still be too coarse (they can contain tokens that shouldn't actually trigger a reduction in that state).
+        </div>
+      </div>
+
+      <!-- Q2 -->
+      <div class="quiz-card" id="qcard-2">
+        <div class="quiz-question">
+          <div class="q-num">Question 2 of 5</div>
+          <div class="q-text">In an LR item [A → α • β], what does the dot (•) represent?</div>
+        </div>
+        <div class="quiz-options">
+          <button class="quiz-opt" onclick="answerQuiz(2, this, false, 'A')">A) A conflict marker showing ambiguity</button>
+          <button class="quiz-opt" onclick="answerQuiz(2, this, false, 'B')">B) The point where we must reduce</button>
+          <button class="quiz-opt" onclick="answerQuiz(2, this, true,  'C')">C) We have matched α, and we expect to see β next</button>
+          <button class="quiz-opt" onclick="answerQuiz(2, this, false, 'D')">D) The start of a new lookahead computation</button>
+        </div>
+        <div class="quiz-explanation" id="qexp-2">
+          <strong>✅ Correct Answer: C)</strong><br><br>
+          The dot in an LR item tracks the current recognition position. Everything to the <strong>left</strong> of the dot has already been matched (pushed on the stack). Everything to the <strong>right</strong> is what the parser still expects to see. When the dot reaches the end [A→α•], the item is "complete" and a reduction may be performed.
+        </div>
+      </div>
+
+      <!-- Q3 -->
+      <div class="quiz-card" id="qcard-3">
+        <div class="quiz-question">
+          <div class="q-num">Question 3 of 5</div>
+          <div class="q-text">LALR merges CLR states that share the same ___</div>
+        </div>
+        <div class="quiz-options">
+          <button class="quiz-opt" onclick="answerQuiz(3, this, false, 'A')">A) Lookahead sets</button>
+          <button class="quiz-opt" onclick="answerQuiz(3, this, true,  'B')">B) LR(0) core (same items ignoring lookaheads)</button>
+          <button class="quiz-opt" onclick="answerQuiz(3, this, false, 'C')">C) Number of items</button>
+          <button class="quiz-opt" onclick="answerQuiz(3, this, false, 'D')">D) FOLLOW sets of their nonterminals</button>
+        </div>
+        <div class="quiz-explanation" id="qexp-3">
+          <strong>✅ Correct Answer: B) LR(0) core</strong><br><br>
+          Two CLR states have the same <strong>LR(0) core</strong> when they contain the same set of items if you strip the lookahead annotations. LALR merges all such state pairs, combining their lookahead sets via union. This gives LALR the same number of states as LR(0)/SLR, while retaining much of CLR's precision. The risk: unioning lookaheads can introduce reduce/reduce conflicts that CLR doesn't have.
+        </div>
+      </div>
+
+      <!-- Q4 -->
+      <div class="quiz-card" id="qcard-4">
+        <div class="quiz-question">
+          <div class="q-num">Question 4 of 5</div>
+          <div class="q-text">If FIRST(A) contains ε, what additional computation must you perform when filling M[A, a] in the LL(1) table?</div>
+        </div>
+        <div class="quiz-options">
+          <button class="quiz-opt" onclick="answerQuiz(4, this, false, 'A')">A) Compute FIRST of the grammar's start symbol</button>
+          <button class="quiz-opt" onclick="answerQuiz(4, this, false, 'B')">B) Check if there's a left-recursive production</button>
+          <button class="quiz-opt" onclick="answerQuiz(4, this, true,  'C')">C) Check FOLLOW(A): also add A→ε for every a ∈ FOLLOW(A)</button>
+          <button class="quiz-opt" onclick="answerQuiz(4, this, false, 'D')">D) Build a new DFA for this non-terminal</button>
+        </div>
+        <div class="quiz-explanation" id="qexp-4">
+          <strong>✅ Correct Answer: C)</strong><br><br>
+          The LL(1) table fill rule is: M[A, a] = A→α when <strong>a ∈ FIRST(α)</strong>. But also: if ε ∈ FIRST(α), then M[A, a] = A→α for every <strong>a ∈ FOLLOW(A)</strong>. This handles the case where A can silently vanish (derive ε) — in that situation, we should still use A→α (or A→ε specifically) when we see a token that could come after A. If both cases apply to the same cell, the grammar has a conflict and is not LL(1).
+        </div>
+      </div>
+
+      <!-- Q5 -->
+      <div class="quiz-card" id="qcard-5">
+        <div class="quiz-question">
+          <div class="q-num">Question 5 of 5</div>
+          <div class="q-text">Which parsing strategy is most commonly used in real-world parser generators like yacc and bison?</div>
+        </div>
+        <div class="quiz-options">
+          <button class="quiz-opt" onclick="answerQuiz(5, this, false, 'A')">A) LL(1)</button>
+          <button class="quiz-opt" onclick="answerQuiz(5, this, false, 'B')">B) LR(0)</button>
+          <button class="quiz-opt" onclick="answerQuiz(5, this, false, 'C')">C) CLR (LR(1))</button>
+          <button class="quiz-opt" onclick="answerQuiz(5, this, true,  'D')">D) LALR(1)</button>
+        </div>
+        <div class="quiz-explanation" id="qexp-5">
+          <strong>✅ Correct Answer: D) LALR(1)</strong><br><br>
+          LALR(1) is the workhorse of real-world parser generators. yacc, GNU bison, Berkeley YACC, Happy (Haskell), and many other tools all generate LALR(1) parsers. Why? LALR has the <strong>same state count as LR(0)</strong> (compact tables) while handling almost all well-designed programming language grammars without conflicts. CLR is more powerful but the state table can be exponentially larger. LR(0) has too many conflicts for practical grammars.
+        </div>
+      </div>
+
+      <!-- Score display -->
+      <div id="quiz-score-display">
+        <div id="quiz-score-num">0 / 5</div>
+        <p style="font-size:1.1rem; color:var(--text); margin-top:8px;" id="quiz-score-msg">Quiz complete!</p>
+        <button class="reveal-btn" onclick="resetQuiz()" style="margin-top:16px;">🔄 Retake Quiz</button>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- PAGE NAV -->
+  <div class="container">
+    <div class="page-nav">
+      <a href="comparison.html" class="page-nav-btn">
+        <span class="pnb-icon">←</span>
+        <div>
+          <div class="pnb-dir">Previous</div>
+          <div class="pnb-title">11. Parser Comparison</div>
+        </div>
+      </a>
+      <a href="index.html" class="page-nav-btn">
+        <div style="text-align:right;">
+          <div class="pnb-dir">Back to Start</div>
+          <div class="pnb-title">1. Introduction</div>
+        </div>
+        <span class="pnb-icon">🏠</span>
+      </a>
+    </div>
+  </div>
+
+</div><!-- page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+  /* ─── Reveal / Solution Toggle ─── */
+  function toggleSolution(id, btn) {
+    const panel = document.getElementById(id);
+    const isOpen = panel.classList.contains('open');
+    panel.classList.toggle('open', !isOpen);
+    btn.classList.toggle('revealed', !isOpen);
+    btn.innerHTML = isOpen
+      ? '<span>👁</span> Reveal Solution'
+      : '<span>✅</span> Hide Solution';
+  }
+
+  /* ─── Quiz Logic ─── */
+  let quizAnswers = { 1: null, 2: null, 3: null, 4: null, 5: null };
+  let quizScore = 0;
+  let quizAnswered = 0;
+
+  function answerQuiz(qNum, btn, isCorrect, optLetter) {
+    const card = document.getElementById('qcard-' + qNum);
+    // Already answered?
+    if (quizAnswers[qNum] !== null) return;
+
+    quizAnswers[qNum] = { isCorrect, optLetter };
+    if (isCorrect) quizScore++;
+    quizAnswered++;
+
+    // Style all options
+    const opts = card.querySelectorAll('.quiz-opt');
+    opts.forEach(opt => {
+      opt.classList.add('locked');
+      const letter = opt.textContent.trim()[0];
+      if (letter === optLetter) {
+        opt.classList.add(isCorrect ? 'correct' : 'wrong');
+      }
+      // Also mark the correct answer if wrong
+      if (!isCorrect) {
+        // find correct by checking onclick attribute
+        if (opt.getAttribute('onclick') && opt.getAttribute('onclick').includes('true')) {
+          opt.classList.add('correct');
+        }
+      }
+    });
+
+    // Show explanation
+    const exp = document.getElementById('qexp-' + qNum);
+    exp.classList.add('open');
+
+    // Show score when all answered
+    if (quizAnswered === 5) {
+      const scoreEl = document.getElementById('quiz-score-display');
+      scoreEl.classList.add('open');
+      document.getElementById('quiz-score-num').textContent = quizScore + ' / 5';
+      const msg = document.getElementById('quiz-score-msg');
+      if (quizScore === 5) {
+        msg.textContent = '🏆 Perfect score! You\'ve mastered parser theory.';
+        msg.style.color = 'var(--shift)';
+      } else if (quizScore >= 3) {
+        msg.textContent = '👍 Good work! Review the ones you missed above.';
+        msg.style.color = 'var(--goto)';
+      } else {
+        msg.textContent = '📚 Keep studying! Revisit the earlier chapters for the topics you missed.';
+        msg.style.color = 'var(--reduce)';
+      }
+      scoreEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function resetQuiz() {
+    quizAnswers = { 1: null, 2: null, 3: null, 4: null, 5: null };
+    quizScore = 0;
+    quizAnswered = 0;
+
+    [1,2,3,4,5].forEach(n => {
+      const card = document.getElementById('qcard-' + n);
+      card.querySelectorAll('.quiz-opt').forEach(opt => {
+        opt.classList.remove('correct', 'wrong', 'locked');
+      });
+      document.getElementById('qexp-' + n).classList.remove('open');
+    });
+
+    document.getElementById('quiz-score-display').classList.remove('open');
+    window.scrollTo({ top: document.querySelector('#qcard-1').offsetTop - 100, behavior: 'smooth' });
+  }
+
+  /* ─── Intersection Observer for animations ─── */
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.style.opacity = '1';
+        entry.target.style.transform = 'translateY(0)';
+      }
+    });
+  }, { threshold: 0.08 });
+
+  document.querySelectorAll('.problem-card, .tip-card, .quiz-card').forEach((el, i) => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(20px)';
+    el.style.transition = `opacity 0.5s ease ${(i % 3) * 0.1}s, transform 0.5s ease ${(i % 3) * 0.1}s`;
+    observer.observe(el);
+  });
+
+  // Active nav
+  document.querySelectorAll('.nav-link').forEach(link => {
+    if (link.getAttribute('href') === 'practice.html') link.classList.add('active');
+  });
+</script>
+</body>
+</html>

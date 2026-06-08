@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LR(0) Parsing — Compiler Construction</title>
+  <meta name="description" content="LR(0) parsing: items, DFA construction, parsing table, and simulation with animated step-by-step explanations.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ── Why Banner ── */
+    .why-banner.lr0 {
+      background: linear-gradient(135deg, rgba(108,99,255,0.18) 0%, rgba(34,197,94,0.10) 100%);
+      border: 1px solid rgba(108,99,255,0.35);
+      border-left: 4px solid var(--primary);
+      border-radius: 12px;
+      padding: 1.4rem 1.8rem;
+      margin-bottom: 2.5rem;
+    }
+    .why-banner.lr0 .why-title { font-size: 1.15rem; font-weight: 700; color: var(--primary); margin-bottom: 0.5rem; }
+    .why-banner.lr0 .why-row   { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.25rem 0; font-size: 0.93rem; color: var(--text-muted); }
+    .why-banner.lr0 .why-label { font-weight: 600; color: var(--text); white-space: nowrap; }
+
+    /* ── Item Steps Display ── */
+    .closure-anim { min-height: 280px; }
+    .item-add-row {
+      display: flex; align-items: center; gap: 1rem;
+      padding: 0.55rem 0.9rem; border-radius: 8px;
+      margin-bottom: 0.45rem;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      transition: all 0.3s;
+    }
+    .item-add-row.is-kernel { border-color: var(--primary); background: var(--primary-dim); }
+    .item-add-row.is-new    { border-color: var(--shift-border); background: var(--shift-bg); animation: fadeSlide 0.4s ease; }
+    @keyframes fadeSlide { from { opacity:0; transform:translateX(-12px); } to { opacity:1; transform:translateX(0); } }
+    .item-add-badge { font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+    .badge-kernel { background: var(--primary-dim); color: var(--primary); border: 1px solid var(--primary); }
+    .badge-added  { background: var(--shift-bg); color: var(--shift); border: 1px solid var(--shift-border); }
+    .item-reason  { font-size: 0.78rem; color: var(--text-dim); margin-left: auto; font-style: italic; }
+
+    /* ── GOTO Steps ── */
+    .goto-step-card {
+      border: 1px solid var(--border-2); border-radius: 10px;
+      padding: 1rem 1.2rem; margin-bottom: 0.8rem;
+      background: var(--surface-2); transition: all 0.3s;
+    }
+    .goto-step-card.active { border-color: var(--goto-border); background: var(--goto-bg); }
+    .goto-step-title { font-weight: 600; color: var(--goto); margin-bottom: 0.5rem; }
+    .goto-kernel-note { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+
+    /* ── State Cards ── */
+    .states-grid-full { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.2rem; margin-top: 1.2rem; }
+    .state-full-card {
+      border: 1px solid var(--border-2); border-radius: 12px;
+      padding: 1rem 1.2rem; background: var(--surface-2);
+    }
+    .state-full-card.is-accept { border-color: var(--shift-border); background: var(--shift-bg); }
+    .state-full-card.is-reduce { border-color: var(--reduce-border); background: var(--reduce-bg); }
+    .state-full-card h4 { font-size: 1rem; font-weight: 700; margin-bottom: 0.6rem; }
+    .state-full-card .state-items { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .state-full-card .state-item  { padding: 0.25rem 0; border-bottom: 1px solid var(--border); color: var(--text-muted); }
+    .state-full-card .state-item:last-child { border-bottom: none; }
+    .state-full-card .state-item.complete { color: var(--reduce); font-weight: 600; }
+    .state-full-card .state-goto  { margin-top: 0.7rem; font-size: 0.78rem; color: var(--text-dim); }
+    .state-full-card .state-goto span { color: var(--goto); font-weight: 600; }
+
+    /* ── Parse Tree vis ── */
+    .sim-log-section { margin-top: 1.5rem; }
+    .action-shift  { color: var(--shift); font-weight: 600; }
+    .action-reduce { color: var(--reduce); font-weight: 600; }
+    .action-accept { color: #22c55e; font-weight: 700; }
+    .action-error  { color: var(--conflict); font-weight: 600; }
+
+    /* ── Conflict demo ── */
+    .conflict-grammar { font-family: 'JetBrains Mono', monospace; }
+    .cell-conflict { background: var(--conflict-bg) !important; color: var(--conflict) !important; border: 1px solid var(--conflict-border) !important; font-weight: 700; }
+
+    /* ── Dot in grammar display ── */
+    .dot { color: #f97316; font-weight: 900; }
+
+    /* ── Table layout ── */
+    .table-section-label {
+      font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: var(--text-dim);
+      text-align: center; padding: 0.2rem 0;
+      border-bottom: 1px solid var(--border-2);
+    }
+    .parse-table .divider-col { border-left: 2px solid var(--border-2); }
+
+    /* sim container sizing */
+    .sim-container { max-height: 500px; overflow-y: auto; }
+    .dfa-container { height: 480px; position: relative; }
+
+    /* step log */
+    .step-log { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; max-height: 200px; overflow-y: auto; margin-top: 1rem; }
+    .log-entry { padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; color: var(--text-muted); }
+    .log-entry:last-child { border-bottom: none; color: var(--text); }
+    .log-entry.log-shift  { color: var(--shift); }
+    .log-entry.log-reduce { color: var(--reduce); }
+    .log-entry.log-accept { color: #22c55e; font-weight: 700; }
+
+    /* Production numbering */
+    .prod-num { color: var(--text-dim); margin-right: 0.5rem; font-size: 0.85em; }
+
+    /* info-box extras */
+    .info-box { border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; font-size: 0.9rem; }
+    .info-box.info { background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3); }
+    .info-box.tip  { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); }
+    .info-box.warn { background: rgba(249,115,22,0.1); border: 1px solid rgba(249,115,22,0.3); }
+    .info-box.danger { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); }
+
+    /* pipeline */
+    .pipeline { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 1.2rem 0; }
+    .pipeline-step { padding: 0.5rem 1rem; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; font-size: 0.88rem; }
+    .pipeline-arrow { color: var(--text-dim); font-size: 1.2rem; }
+
+    /* page nav */
+    .page-nav { display: flex; justify-content: space-between; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+    .page-nav-btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1.2rem; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px; color: var(--text); text-decoration: none; font-weight: 500; transition: all 0.2s; }
+    .page-nav-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* override sim table for better display */
+    .sim-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+    .sim-table th { background: var(--surface-3); padding: 0.5rem 0.8rem; text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); border-bottom: 1px solid var(--border-2); }
+    .sim-table td { padding: 0.4rem 0.8rem; border-bottom: 1px solid var(--border); }
+    .sim-row { transition: background 0.2s; }
+    .sim-row.active-row { background: var(--primary-dim); border-left: 3px solid var(--primary); }
+    .sim-row.past-row   { opacity: 0.5; }
+    .stack-cell { color: var(--text-muted); }
+    .input-cell { color: var(--shift); }
+    .action-cell { font-weight: 600; }
+    .text-sm { font-size: 0.78rem; }
+    .text-dim { color: var(--text-dim); }
+
+    /* highlight active DFA state */
+    .dfa-node.active circle { stroke: var(--primary) !important; stroke-width: 3px !important; filter: drop-shadow(0 0 8px var(--primary)); }
+  </style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link active">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+  <div class="container">
+
+    <!-- WHY BANNER -->
+    <div class="why-banner lr0">
+      <div class="why-title">⚙️ LR(0) — The Foundation</div>
+      <div class="why-row"><span class="why-label">Problem:</span> No lookahead at all — decisions are made blindly on the current state alone.</div>
+      <div class="why-row"><span class="why-label">Result:</span> Conflicts whenever a state can both <span class="tag-shift" style="display:inline;padding:1px 7px;border-radius:5px;background:var(--shift-bg);color:var(--shift);">shift</span> AND <span style="display:inline;padding:1px 7px;border-radius:5px;background:var(--reduce-bg);color:var(--reduce);">reduce</span>.</div>
+      <div class="why-row"><span class="why-label">Fixed by:</span> <a href="slr.html" style="color:var(--primary);">SLR (next page)</a> — uses FOLLOW sets to restrict reductions to meaningful terminals only.</div>
+    </div>
+
+    <!-- PAGE HERO -->
+    <div class="page-hero">
+      <div class="page-badge">Parser 4 of 5</div>
+      <h1>LR(0) Parsing</h1>
+      <p>Build the DFA of LR(0) items, construct the parsing table, and watch the bottom-up parser accept <code>ccdd</code> step by step. Every shift, reduce, and goto — explained.</p>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 1 — What Does LR Mean?
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 1</span>
+        <h2>What Does "LR(0)" Actually Mean?</h2>
+      </div>
+
+      <div class="card-grid" style="grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+        <div class="card" style="text-align:center; border-color: var(--primary);">
+          <div style="font-size:2.5rem; font-weight:800; color:var(--primary); font-family:'JetBrains Mono',monospace;">L</div>
+          <div style="font-weight:600; margin: 0.3rem 0;">Left-to-right</div>
+          <div style="font-size:0.82rem; color:var(--text-muted);">Scan the input from left to right — just like you read text.</div>
+        </div>
+        <div class="card" style="text-align:center; border-color: var(--reduce);">
+          <div style="font-size:2.5rem; font-weight:800; color:var(--reduce); font-family:'JetBrains Mono',monospace;">R</div>
+          <div style="font-weight:600; margin: 0.3rem 0;">Rightmost derivation</div>
+          <div style="font-size:0.82rem; color:var(--text-muted);">We reconstruct a <em>rightmost</em> derivation, but in <em>reverse</em> (bottom-up).</div>
+        </div>
+        <div class="card" style="text-align:center; border-color: var(--shift);">
+          <div style="font-size:2.5rem; font-weight:800; color:var(--shift); font-family:'JetBrains Mono',monospace;">(0)</div>
+          <div style="font-weight:600; margin: 0.3rem 0;">Zero lookahead</div>
+          <div style="font-size:0.82rem; color:var(--text-muted);">Decisions are made without peeking at any future input tokens.</div>
+        </div>
+        <div class="card" style="text-align:center; border-color: var(--goto);">
+          <div style="font-size:2.5rem; font-weight:800; color:var(--goto); font-family:'JetBrains Mono',monospace;">DFA</div>
+          <div style="font-weight:600; margin: 0.3rem 0;">State machine</div>
+          <div style="font-size:0.82rem; color:var(--text-muted);">A finite automaton of <em>item sets</em> tracks where we are in every possible parse.</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-bottom:0.8rem;">How Parsing <code>ccdd</code> Works — The Big Picture</h3>
+        <div class="pipeline">
+          <div class="pipeline-step">Read <code>c</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step">Read <code>c</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step">Read <code>d</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step" style="color:var(--reduce);">Reduce <code>d</code> → <code>C</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step" style="color:var(--reduce);">Reduce <code>cC</code> → <code>C</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step" style="color:var(--reduce);">Reduce <code>cC</code> → <code>C</code></div>
+        </div>
+        <div class="pipeline">
+          <div class="pipeline-step">Read <code>d</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step" style="color:var(--reduce);">Reduce <code>d</code> → <code>C</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step" style="color:var(--reduce);">Reduce <code>CC</code> → <code>S</code></div>
+          <div class="pipeline-arrow">→</div>
+          <div class="pipeline-step" style="color:var(--shift);">✓ Accept!</div>
+        </div>
+        <div class="info-box tip" style="margin-top:1rem;">
+          <strong>Key insight:</strong> Reading left-to-right and reducing bottom-up gives us the <em>rightmost derivation in reverse</em>. The DFA of LR(0) items tells us <em>when</em> to reduce.
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 2 — Grammar
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 2</span>
+        <h2>The Grammar &amp; Augmentation</h2>
+      </div>
+
+      <div class="card-grid" style="grid-template-columns: 1fr 1fr; gap: 1.2rem;">
+        <div class="card">
+          <h3>Original Grammar</h3>
+          <div class="grammar-box" style="margin-top:0.8rem;">
+            <div><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">C</span><span class="nt">C</span></div>
+            <div><span class="nt">C</span> <span class="arrow">→</span> <span class="t">c</span><span class="nt">C</span> <span style="color:var(--text-dim)">|</span> <span class="t">d</span></div>
+          </div>
+          <div class="info-box info" style="margin-top:1rem; font-size:0.85rem;">
+            This grammar generates strings of the form <code>c<sup>m</sup>dc<sup>n</sup>d</code>. For example: <code>cd</code>, <code>ccd</code>, <code>cdd</code>, <code>ccdd</code>…
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Augmented Grammar</h3>
+          <div class="grammar-box" style="margin-top:0.8rem;">
+            <div style="color:var(--primary); font-weight:600;"><span class="nt" style="color:var(--primary);">S'</span> <span class="arrow">→</span> <span class="nt">S</span> <span style="font-size:0.78rem; color:var(--text-dim);">← NEW (augmented)</span></div>
+            <div><span class="nt">S</span> <span class="arrow">→</span> <span class="nt">C</span><span class="nt">C</span></div>
+            <div><span class="nt">C</span> <span class="arrow">→</span> <span class="t">c</span><span class="nt">C</span></div>
+            <div><span class="nt">C</span> <span class="arrow">→</span> <span class="t">d</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1.2rem;">
+        <h3>Why Augment?</h3>
+        <p style="color:var(--text-muted); margin:0.6rem 0;">Without augmentation, the parser doesn't know <em>when</em> it's done. Consider: after we reduce everything to <code>S</code>, the original grammar has <code>S</code> as the start — but so might other productions. The augmented rule <code>S' → S</code> gives us a <strong>unique</strong> way to detect acceptance:</p>
+        <div class="info-box tip">
+          When the parser reaches state <code>S' → S•</code> (dot at the end), it knows the entire input has been successfully parsed. This is the <strong>Accept</strong> action.
+        </div>
+
+        <div style="margin-top:1rem;">
+          <h4 style="margin-bottom:0.6rem;">Production Numbering (used in the table)</h4>
+          <div class="grammar-box">
+            <div><span class="prod-num">[0]</span> <span class="nt">S'</span> <span class="arrow">→</span> <span class="nt">S</span></div>
+            <div><span class="prod-num">[1]</span> <span class="nt">S</span> <span class="arrow">→</span> <span class="nt">C</span><span class="nt">C</span></div>
+            <div><span class="prod-num">[2]</span> <span class="nt">C</span> <span class="arrow">→</span> <span class="t">c</span><span class="nt">C</span></div>
+            <div><span class="prod-num">[3]</span> <span class="nt">C</span> <span class="arrow">→</span> <span class="t">d</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 3 — LR(0) Items and Dot Notation
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 3</span>
+        <h2>LR(0) Items &amp; Dot Notation</h2>
+      </div>
+
+      <div class="card">
+        <h3>What Is an LR(0) Item?</h3>
+        <p style="color:var(--text-muted); margin: 0.6rem 0 1rem;">An LR(0) item is a production rule with a <strong class="dot">•</strong> (dot) somewhere in its right-hand side. The dot represents <em>how much of the production we've already matched</em>.</p>
+
+        <div class="card-grid" style="grid-template-columns: repeat(3, 1fr); gap: 1rem;">
+          <div class="card" style="border-color: var(--border-2); background: var(--surface-3);">
+            <div class="grammar-box" style="font-size:1rem; margin-bottom:0.6rem;">
+              <span class="nt">C</span> <span class="arrow">→</span> <span class="dot">•</span><span class="t">c</span><span class="nt">C</span>
+            </div>
+            <div style="font-size:0.85rem; color:var(--text-muted);"><strong style="color:var(--text);">Initial</strong> — Haven't seen anything yet. We <em>expect</em> to see <code>c</code> then <code>C</code>.</div>
+          </div>
+          <div class="card" style="border-color: var(--shift-border); background: var(--shift-bg);">
+            <div class="grammar-box" style="font-size:1rem; margin-bottom:0.6rem;">
+              <span class="nt">C</span> <span class="arrow">→</span> <span class="t">c</span><span class="dot">•</span><span class="nt">C</span>
+            </div>
+            <div style="font-size:0.85rem; color:var(--text-muted);"><strong style="color:var(--text);">Partial</strong> — We've matched <code>c</code>. Now we expect <code>C</code>.</div>
+          </div>
+          <div class="card" style="border-color: var(--reduce-border); background: var(--reduce-bg);">
+            <div class="grammar-box" style="font-size:1rem; margin-bottom:0.6rem;">
+              <span class="nt">C</span> <span class="arrow">→</span> <span class="t">c</span><span class="nt">C</span><span class="dot">•</span>
+            </div>
+            <div style="font-size:0.85rem; color:var(--text-muted);"><strong style="color:var(--text);">Complete</strong> — Matched all of <code>cC</code>. <strong style="color:var(--reduce);">Reduce!</strong> Replace <code>cC</code> with <code>C</code>.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1.2rem;">
+        <h3>All LR(0) Items for Our Grammar</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:1rem;">Every production generates one item per dot position. Items with the dot at the <strong>end</strong> are <span style="color:var(--reduce);">reduce items</span>.</p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.8rem;" id="all-items-grid"></div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 4 — DFA Construction (Animated)
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 4</span>
+        <h2>DFA Construction — Step by Step</h2>
+      </div>
+
+      <!-- STEP 1: I0 Closure -->
+      <div class="card" style="margin-bottom:1.5rem;">
+        <h3>Step 1: Build I₀ via Closure</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:0.8rem;">
+          We start with the kernel item <code>S' → •S</code> and apply the <strong>closure</strong> operation: whenever the dot is before a non-terminal, add all that non-terminal's productions with the dot at the start.
+        </p>
+        <div id="closure-controls"><!-- injected by JS --></div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top:1rem;">
+          <div>
+            <div style="font-size:0.8rem; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">I₀ Closure (building...)</div>
+            <div id="closure-items-display" class="closure-anim"></div>
+          </div>
+          <div>
+            <div style="font-size:0.8rem; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">Explanation</div>
+            <div id="closure-explanation" style="font-size:0.88rem; color:var(--text-muted); padding:0.8rem; background:var(--surface-3); border-radius:8px; min-height:160px; border:1px solid var(--border);"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: GOTO from I0 -->
+      <div class="card" style="margin-bottom:1.5rem;">
+        <h3>Step 2: Compute GOTO from I₀</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:0.8rem;">
+          For each symbol after a dot in I₀, we move the dot past that symbol and apply closure to get a new state.
+        </p>
+        <div id="goto-controls"><!-- injected by JS --></div>
+        <div id="goto-steps-display" style="margin-top:1rem;"></div>
+      </div>
+
+      <!-- STEP 3: All States -->
+      <div class="card" style="margin-bottom:1.5rem;">
+        <h3>Step 3: Complete States I₀ – I₆</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:0.8rem;">
+          After computing all GOTO transitions, we have 7 states. States where all items are complete are <span style="color:var(--reduce);">reduce states</span>. The state with <code>S' → S•</code> is the <span style="color:var(--shift);">accept state</span>.
+        </p>
+        <div id="all-states-display" class="states-grid-full"></div>
+      </div>
+
+      <!-- STEP 4: DFA Graph -->
+      <div class="card">
+        <h3>Step 4: The Complete LR(0) DFA</h3>
+        <p style="color:var(--text-muted); font-size:0.88rem; margin-bottom:0.8rem;">
+          Nodes are item sets (states). Edges are labeled with the grammar symbol that triggers the transition. <span style="color:var(--shift);">Green edges</span> = terminal (shift), <span style="color:var(--goto);">Blue edges</span> = non-terminal (goto).
+        </p>
+        <div class="dfa-container">
+          <div id="dfa-canvas" class="dfa-canvas" style="width:100%; height:100%;"></div>
+        </div>
+        <div style="display:flex; gap:1.5rem; margin-top:0.8rem; font-size:0.82rem; flex-wrap:wrap;">
+          <span><span style="color:var(--shift);">●</span> Shift transition (terminal)</span>
+          <span><span style="color:var(--goto);">●</span> Goto transition (non-terminal)</span>
+          <span><span style="color:var(--reduce);">●</span> Reduce state (dot at end)</span>
+          <span><span style="color:#22c55e;">●</span> Accept state</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 5 — LR(0) Parsing Table
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 5</span>
+        <h2>LR(0) Parsing Table</h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <h3>How the Table Is Built</h3>
+        <div class="card-grid" style="grid-template-columns: repeat(3,1fr); gap:1rem; margin-top:0.8rem;">
+          <div style="padding:0.8rem; background:var(--shift-bg); border:1px solid var(--shift-border); border-radius:8px;">
+            <div style="color:var(--shift); font-weight:700; margin-bottom:0.3rem;">SHIFT</div>
+            <div style="font-size:0.82rem; color:var(--text-muted);">If Goto(I<sub>i</sub>, a) = I<sub>j</sub> for terminal <code>a</code>, set <code>action[i][a] = sj</code>.</div>
+          </div>
+          <div style="padding:0.8rem; background:var(--reduce-bg); border:1px solid var(--reduce-border); border-radius:8px;">
+            <div style="color:var(--reduce); font-weight:700; margin-bottom:0.3rem;">REDUCE</div>
+            <div style="font-size:0.82rem; color:var(--text-muted);">If state I<sub>i</sub> contains a complete item <code>A→α•</code>, set <code>action[i][t] = rk</code> for <strong>ALL</strong> terminals t.</div>
+          </div>
+          <div style="padding:0.8rem; background:var(--goto-bg); border:1px solid var(--goto-border); border-radius:8px;">
+            <div style="color:var(--goto); font-weight:700; margin-bottom:0.3rem;">GOTO</div>
+            <div style="font-size:0.82rem; color:var(--text-muted);">If Goto(I<sub>i</sub>, A) = I<sub>j</sub> for non-terminal <code>A</code>, set <code>goto[i][A] = j</code>.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrapper" style="overflow-x:auto;">
+          <table class="parse-table" id="lr0-parse-table">
+            <thead>
+              <tr>
+                <th rowspan="2" style="text-align:center;">State</th>
+                <th colspan="3" class="table-section-label" style="background:var(--shift-bg); color:var(--shift);">ACTION</th>
+                <th colspan="2" class="table-section-label divider-col" style="background:var(--goto-bg); color:var(--goto);">GOTO</th>
+              </tr>
+              <tr>
+                <th style="text-align:center; color:var(--shift);">c</th>
+                <th style="text-align:center; color:var(--shift);">d</th>
+                <th style="text-align:center; color:var(--shift);">$</th>
+                <th style="text-align:center; color:var(--goto);" class="divider-col">S</th>
+                <th style="text-align:center; color:var(--goto);">C</th>
+              </tr>
+            </thead>
+            <tbody id="lr0-table-body"></tbody>
+          </table>
+        </div>
+        <div id="table-build-controls" style="margin-top:1.2rem;"></div>
+        <div class="step-log" id="table-step-log" style="margin-top:0.8rem;"></div>
+      </div>
+
+      <div class="card" style="margin-top:1.2rem;">
+        <h3>Reading Every Entry</h3>
+        <div id="table-explanation-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px,1fr)); gap:0.8rem; margin-top:0.8rem;"></div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 6 — Parsing Simulation
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 6</span>
+        <h2>Parsing Simulation: <code>ccdd$</code></h2>
+      </div>
+
+      <div class="card" style="margin-bottom:1.2rem;">
+        <p style="color:var(--text-muted);">Watch the LR(0) parser process <code>c c d d $</code>. The parser uses a <strong>stack</strong> of states and matches the input left-to-right, shifting terminals and reducing when a complete item is found.</p>
+        <div id="sim-controls" style="margin-top:1rem;"></div>
+        <div style="display: grid; grid-template-columns: 1fr 300px; gap: 1.2rem; margin-top:1.2rem;">
+          <div>
+            <div class="sim-container">
+              <table class="sim-table">
+                <thead>
+                  <tr>
+                    <th>Stack (states)</th>
+                    <th>Remaining Input</th>
+                    <th>Action</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody id="sim-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:0.8rem; font-weight:600; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:0.6rem;">Current DFA State</div>
+            <div id="sim-state-display" style="padding:1.2rem; background:var(--surface-3); border:1px solid var(--border-2); border-radius:10px; min-height:200px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SECTION 7 — Conflict Demonstration
+         ═══════════════════════════════════════════════════════ -->
+    <div class="section">
+      <div class="section-header">
+        <span class="section-label">Section 7</span>
+        <h2>LR(0) Conflicts — Where It Falls Apart</h2>
+      </div>
+
+      <div class="card">
+        <h3>Example: Adding <code>C → c</code> to the Grammar</h3>
+        <p style="color:var(--text-muted); margin:0.6rem 0 1rem;">Consider what happens if we add <code>C → c</code> (allowing <code>C</code> to derive just <code>c</code>). This creates a state where we've just seen <code>c</code> — but we don't know if we should <strong style="color:var(--shift);">shift</strong> (to match <code>cC</code>) or <strong style="color:var(--reduce);">reduce</strong> (treating <code>c</code> alone as <code>C</code>).</p>
+
+        <div class="card-grid" style="grid-template-columns: 1fr 1fr; gap:1.2rem;">
+          <div class="card" style="border-color: var(--conflict-border); background: var(--conflict-bg);">
+            <h4 style="color:var(--conflict); margin-bottom:0.6rem;">⚠️ Conflict State</h4>
+            <div class="item-set">
+              <div class="item-set-header">State I₃ (with C → c added)</div>
+              <div class="item-row">C → c<span class="dot">•</span>C</div>
+              <div class="item-row highlight" style="color:var(--reduce);">C → c<span class="dot">•</span> &nbsp;&nbsp;← COMPLETE! Reduce C→c</div>
+              <div class="item-row">C → <span class="dot">•</span>cC</div>
+              <div class="item-row">C → <span class="dot">•</span>d</div>
+            </div>
+            <div class="info-box danger" style="margin-top:0.8rem; font-size:0.82rem;">
+              On seeing <code>c</code>: should we <strong>shift</strong> (pursue C→cC) or <strong>reduce</strong> (apply C→c)?<br>
+              LR(0) has NO lookahead — it cannot decide!
+            </div>
+          </div>
+
+          <div class="card" style="border-color: var(--conflict-border);">
+            <h4 style="color:var(--conflict); margin-bottom:0.6rem;">Conflict in the Table</h4>
+            <div class="table-wrapper" style="overflow-x:auto;">
+              <table class="parse-table" style="font-size:0.82rem;">
+                <thead>
+                  <tr>
+                    <th>State</th>
+                    <th style="color:var(--shift);">c</th>
+                    <th style="color:var(--shift);">d</th>
+                    <th style="color:var(--shift);">$</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:700;">3</td>
+                    <td class="cell-conflict">s3 / r(C→c)</td>
+                    <td class="cell-shift">s4</td>
+                    <td class="cell-reduce">r(C→c)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div style="margin-top:0.8rem; font-size:0.82rem; color:var(--text-muted);">
+              The <span style="color:var(--conflict); font-weight:600;">red cell</span> shows a <strong>shift-reduce conflict</strong>. On terminal <code>c</code>, the parser doesn't know which action to take.
+            </div>
+          </div>
+        </div>
+
+        <div class="info-box warn" style="margin-top:1.2rem;">
+          <strong>LR(0) Cannot Resolve This:</strong> Without any lookahead, there's no way to distinguish between the two valid actions. This is why most real grammars are not LR(0).
+        </div>
+        <div class="info-box tip" style="margin-top:0.8rem;">
+          <strong>SLR to the rescue:</strong> SLR(1) uses FOLLOW sets — <em>"reduce C→c only if the next token is in FOLLOW(C)"</em>. This resolves many (but not all) such conflicts. <a href="slr.html" style="color:var(--primary);">See SLR →</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE NAV -->
+    <div class="page-nav">
+      <a href="ll1.html" class="page-nav-btn">← 6. LL(1)</a>
+      <a href="slr.html" class="page-nav-btn">8. SLR →</a>
+    </div>
+
+  </div><!-- /container -->
+</div><!-- /page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+'use strict';
+
+/* ============================================================
+   SETUP — build grammar & run engine
+   ============================================================ */
+const grammar = CFG.LR0_GRAMMAR;
+const { states, transitions } = LR.buildLR0Collection(grammar);
+const { action, goto: gotoTable, conflicts } = LR.buildLR0Table(states, transitions, grammar);
+
+/* ============================================================
+   SECTION 3 — All LR(0) Items Display
+   ============================================================ */
+(function buildAllItems() {
+  const grid = document.getElementById('all-items-grid');
+  if (!grid) return;
+
+  // Generate all items for every production
+  const allItems = [];
+  for (const prod of grammar.productions) {
+    for (let dot = 0; dot <= prod.rhs.length; dot++) {
+      const rhs = [...prod.rhs];
+      const isComplete = dot === prod.rhs.length;
+      allItems.push({ prod, dot, isComplete });
+    }
+  }
+
+  allItems.forEach(({ prod, dot, isComplete }) => {
+    const card = document.createElement('div');
+    card.style.cssText = `padding:0.7rem 1rem; border-radius:8px; border:1px solid ${isComplete ? 'var(--reduce-border)' : 'var(--border-2)'}; background:${isComplete ? 'var(--reduce-bg)' : 'var(--surface-2)'};`;
+
+    const rhs = [...prod.rhs];
+    rhs.splice(dot, 0, '<span class="dot">•</span>');
+    const itemStr = `${prod.lhs} → ${rhs.join(' ')}`;
+
+    card.innerHTML = `
+      <div style="font-family:'JetBrains Mono',monospace; font-size:0.88rem; color:${isComplete ? 'var(--reduce)' : 'var(--text)'};">
+        ${itemStr}
+      </div>
+      <div style="font-size:0.75rem; color:var(--text-dim); margin-top:0.25rem;">
+        ${isComplete ? '⬅ REDUCE item' : dot === 0 ? 'Initial item' : 'Partial item'}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+})();
+
+/* ============================================================
+   SECTION 4 — Step 1: Closure Animation for I0
+   ============================================================ */
+(function setupClosureAnim() {
+  const ctrlDiv = document.getElementById('closure-controls');
+  const itemsDiv = document.getElementById('closure-items-display');
+  const explDiv = document.getElementById('closure-explanation');
+  if (!ctrlDiv) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('closure-');
+
+  const closureSteps = [
+    {
+      type: 'kernel',
+      item: "S' → •S",
+      explanation: "<strong>Kernel item:</strong> We start with <code>S' → •S</code>. The dot is before <strong>S</strong> (a non-terminal), so we must add all productions of S.",
+    },
+    {
+      type: 'add',
+      item: "S → •CC",
+      trigger: "S' → •S",
+      explanation: "<strong>Dot before S:</strong> S has one production: <code>S → CC</code>. We add <code>S → •CC</code>. Now the dot is before <strong>C</strong> (another non-terminal), so we need to add C's productions too.",
+    },
+    {
+      type: 'add',
+      item: "C → •cC",
+      trigger: "S → •CC",
+      explanation: "<strong>Dot before C:</strong> C has two productions. First: <code>C → cC</code>. We add <code>C → •cC</code>. The dot is now before terminal <code>c</code> — no more expansion needed.",
+    },
+    {
+      type: 'add',
+      item: "C → •d",
+      trigger: "S → •CC",
+      explanation: "<strong>Dot before C (second production):</strong> Also add <code>C → d</code>. We get <code>C → •d</code>. The dot is before terminal <code>d</code> — no expansion needed.<br><br><strong>I₀ is complete!</strong> No new non-terminals to expand.",
+    },
+  ];
+
+  const anim = new StepAnimator(closureSteps.length - 1, {
+    onStep: (idx) => {
+      itemsDiv.innerHTML = '';
+      explDiv.innerHTML = '';
+
+      // Render items shown so far
+      for (let i = 0; i <= idx; i++) {
+        const step = closureSteps[i];
+        const row = document.createElement('div');
+        row.className = 'item-add-row' + (step.type === 'kernel' ? ' is-kernel' : (i === idx ? ' is-new' : ''));
+        row.innerHTML = `
+          <span class="item-add-badge ${step.type === 'kernel' ? 'badge-kernel' : 'badge-added'}">${step.type === 'kernel' ? 'KERNEL' : 'ADDED'}</span>
+          <span style="font-family:'JetBrains Mono',monospace; font-size:0.9rem;">${step.item}</span>
+          ${step.trigger ? `<span class="item-reason">from: ${step.trigger}</span>` : ''}
+        `;
+        itemsDiv.appendChild(row);
+      }
+
+      // Show explanation for current step
+      explDiv.innerHTML = closureSteps[idx].explanation;
+    },
+    counterEl: document.getElementById('closure-counter'),
+    playBtn: document.getElementById('closure-play'),
+    speedEl: document.getElementById('closure-speed'),
+  });
+
+  document.getElementById('closure-reset').onclick = () => anim.reset();
+  document.getElementById('closure-prev').onclick  = () => anim.prev();
+  document.getElementById('closure-next').onclick  = () => anim.next();
+  document.getElementById('closure-play').onclick  = () => anim.togglePlay();
+
+  anim.reset();
+})();
+
+/* ============================================================
+   SECTION 4 — Step 2: GOTO from I0
+   ============================================================ */
+(function setupGotoAnim() {
+  const ctrlDiv = document.getElementById('goto-controls');
+  const dispDiv = document.getElementById('goto-steps-display');
+  if (!ctrlDiv) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('goto-');
+
+  const gotoSteps = [
+    {
+      symbol: 'S',
+      from: 'I₀',
+      to: 'I₁',
+      kernel: ["S' → S•"],
+      closure: [],
+      note: "Move dot past <strong>S</strong> in <code>S' → •S</code>. The result <code>S' → S•</code> is complete — no closure needed. This is the <strong>Accept</strong> state.",
+      stateNote: 'Accept state: S\' → S•',
+    },
+    {
+      symbol: 'C',
+      from: 'I₀',
+      to: 'I₂',
+      kernel: ["S → C•C"],
+      closure: ["C → •cC", "C → •d"],
+      note: "Move dot past <strong>C</strong> in <code>S → •CC</code>. Get kernel <code>S → C•C</code>. Dot is before C, so close: add C's productions.",
+      stateNote: 'Intermediate state',
+    },
+    {
+      symbol: 'c',
+      from: 'I₀',
+      to: 'I₃',
+      kernel: ["C → c•C"],
+      closure: ["C → •cC", "C → •d"],
+      note: "Move dot past <strong>c</strong> in <code>C → •cC</code>. Get kernel <code>C → c•C</code>. Dot before C, so close: add C's productions.",
+      stateNote: 'Intermediate state',
+    },
+    {
+      symbol: 'd',
+      from: 'I₀',
+      to: 'I₄',
+      kernel: ["C → d•"],
+      closure: [],
+      note: "Move dot past <strong>d</strong> in <code>C → •d</code>. Get <code>C → d•</code>. This is complete — <strong style='color:var(--reduce)'>reduce C → d</strong> on all terminals. No closure needed.",
+      stateNote: 'Reduce state: C → d•',
+    },
+  ];
+
+  const anim = new StepAnimator(gotoSteps.length - 1, {
+    onStep: (idx) => {
+      dispDiv.innerHTML = '';
+      for (let i = 0; i <= idx; i++) {
+        const step = gotoSteps[i];
+        const isActive = i === idx;
+        const card = document.createElement('div');
+        card.className = 'goto-step-card' + (isActive ? ' active' : '');
+        const allItems = [...step.kernel, ...step.closure];
+        card.innerHTML = `
+          <div class="goto-step-title">Goto(${step.from}, ${step.symbol}) = ${step.to}</div>
+          <div class="goto-kernel-note">${isActive ? step.note : 'Move dot past symbol, then apply closure.'}</div>
+          <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.4rem;">
+            ${step.kernel.map(it => `<code style="padding:2px 8px; background:var(--surface-3); border:1px solid var(--border-2); border-radius:5px; font-size:0.8rem;">${it} (kernel)</code>`).join('')}
+            ${step.closure.map(it => `<code style="padding:2px 8px; background:var(--goto-bg); border:1px solid var(--goto-border); border-radius:5px; font-size:0.8rem;">${it}</code>`).join('')}
+          </div>
+          <div style="font-size:0.75rem; margin-top:0.4rem; color:var(--text-dim);">${step.stateNote}</div>
+        `;
+        dispDiv.appendChild(card);
+      }
+    },
+    counterEl: document.getElementById('goto-counter'),
+    playBtn: document.getElementById('goto-play'),
+    speedEl: document.getElementById('goto-speed'),
+  });
+
+  document.getElementById('goto-reset').onclick = () => anim.reset();
+  document.getElementById('goto-prev').onclick  = () => anim.prev();
+  document.getElementById('goto-next').onclick  = () => anim.next();
+  document.getElementById('goto-play').onclick  = () => anim.togglePlay();
+
+  anim.reset();
+})();
+
+/* ============================================================
+   SECTION 4 — Step 3: All States
+   ============================================================ */
+(function renderAllStates() {
+  const grid = document.getElementById('all-states-display');
+  if (!grid) return;
+
+  const stateInfo = [
+    {
+      id: 0, label: 'I₀',
+      items: ["S' → •S", "S → •CC", "C → •cC", "C → •d"],
+      complete: [],
+      gotos: ["Goto(I₀, S) = I₁", "Goto(I₀, C) = I₂", "Goto(I₀, c) = I₃", "Goto(I₀, d) = I₄"],
+      type: 'normal',
+    },
+    {
+      id: 1, label: 'I₁',
+      items: ["S' → S•"],
+      complete: ["S' → S•"],
+      gotos: [],
+      type: 'accept',
+    },
+    {
+      id: 2, label: 'I₂',
+      items: ["S → C•C", "C → •cC", "C → •d"],
+      complete: [],
+      gotos: ["Goto(I₂, C) = I₅", "Goto(I₂, c) = I₃", "Goto(I₂, d) = I₄"],
+      type: 'normal',
+    },
+    {
+      id: 3, label: 'I₃',
+      items: ["C → c•C", "C → •cC", "C → •d"],
+      complete: [],
+      gotos: ["Goto(I₃, C) = I₆", "Goto(I₃, c) = I₃", "Goto(I₃, d) = I₄"],
+      type: 'normal',
+    },
+    {
+      id: 4, label: 'I₄',
+      items: ["C → d•"],
+      complete: ["C → d•"],
+      gotos: [],
+      type: 'reduce',
+    },
+    {
+      id: 5, label: 'I₅',
+      items: ["S → CC•"],
+      complete: ["S → CC•"],
+      gotos: [],
+      type: 'reduce',
+    },
+    {
+      id: 6, label: 'I₆',
+      items: ["C → cC•"],
+      complete: ["C → cC•"],
+      gotos: [],
+      type: 'reduce',
+    },
+  ];
+
+  stateInfo.forEach(st => {
+    const card = document.createElement('div');
+    card.className = 'state-full-card' + (st.type === 'accept' ? ' is-accept' : st.type === 'reduce' ? ' is-reduce' : '');
+
+    const typeLabel = st.type === 'accept' ? '✓ Accept' : st.type === 'reduce' ? '⬅ Reduce' : '▶ Intermediate';
+    const typeColor = st.type === 'accept' ? 'var(--shift)' : st.type === 'reduce' ? 'var(--reduce)' : 'var(--text-dim)';
+
+    card.innerHTML = `
+      <h4>${st.label} <span style="font-size:0.7rem; color:${typeColor}; font-weight:600; margin-left:0.5rem;">${typeLabel}</span></h4>
+      <div class="state-items">
+        ${st.items.map(it => `
+          <div class="state-item ${st.complete.includes(it) ? 'complete' : ''}">
+            ${it.replace(/•/g, '<span class="dot">•</span>')}
+          </div>
+        `).join('')}
+      </div>
+      ${st.gotos.length ? `<div class="state-goto">${st.gotos.map(g => `<div>→ <span>${g}</span></div>`).join('')}</div>` : ''}
+    `;
+    grid.appendChild(card);
+  });
+})();
+
+/* ============================================================
+   SECTION 4 — Step 4: DFA Graph
+   ============================================================ */
+(function renderDFA() {
+  try {
+    const viz = new DFAVisualizer('#dfa-canvas', states, transitions, grammar);
+    viz.render();
+    window._dfaViz = viz;
+  } catch(e) {
+    document.getElementById('dfa-canvas').innerHTML = `<div style="color:var(--text-muted); padding:2rem; text-align:center;">DFA graph requires D3.js. Ensure internet connection is available.</div>`;
+  }
+})();
+
+/* ============================================================
+   SECTION 5 — Parsing Table
+   ============================================================ */
+(function buildParseTable() {
+  const tbody = document.getElementById('lr0-table-body');
+  const ctrlDiv = document.getElementById('table-build-controls');
+  const logDiv = document.getElementById('table-step-log');
+  if (!tbody) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('table-');
+
+  // Manual table data (verified)
+  const tableData = [
+    { state: 0, c: 's3', d: 's4', dollar: '',    S: '1', C: '2' },
+    { state: 1, c: '',   d: '',   dollar: 'acc',  S: '',  C: '' },
+    { state: 2, c: 's3', d: 's4', dollar: '',    S: '',  C: '5' },
+    { state: 3, c: 's3', d: 's4', dollar: '',    S: '',  C: '6' },
+    { state: 4, c: 'r3', d: 'r3', dollar: 'r3',  S: '',  C: '' },
+    { state: 5, c: 'r1', d: 'r1', dollar: 'r1',  S: '',  C: '' },
+    { state: 6, c: 'r2', d: 'r2', dollar: 'r2',  S: '',  C: '' },
+  ];
+
+  const tableSteps = [
+    { msg: "State 0: Goto(I₀,c)=I₃ → action[0][c]=s3", row:0, col:'c' },
+    { msg: "State 0: Goto(I₀,d)=I₄ → action[0][d]=s4", row:0, col:'d' },
+    { msg: "State 0: Goto(I₀,S)=I₁ → goto[0][S]=1", row:0, col:'S' },
+    { msg: "State 0: Goto(I₀,C)=I₂ → goto[0][C]=2", row:0, col:'C' },
+    { msg: "State 1: Contains S'→S• → action[1][$]=acc", row:1, col:'dollar' },
+    { msg: "State 2: Goto(I₂,c)=I₃ → action[2][c]=s3", row:2, col:'c' },
+    { msg: "State 2: Goto(I₂,d)=I₄ → action[2][d]=s4", row:2, col:'d' },
+    { msg: "State 2: Goto(I₂,C)=I₅ → goto[2][C]=5", row:2, col:'C' },
+    { msg: "State 3: Goto(I₃,c)=I₃ → action[3][c]=s3", row:3, col:'c' },
+    { msg: "State 3: Goto(I₃,d)=I₄ → action[3][d]=s4", row:3, col:'d' },
+    { msg: "State 3: Goto(I₃,C)=I₆ → goto[3][C]=6", row:3, col:'C' },
+    { msg: "State 4: C→d• complete → reduce C→d on ALL terminals: r3", row:4, col:'c' },
+    { msg: "State 4: r3 on d", row:4, col:'d' },
+    { msg: "State 4: r3 on $", row:4, col:'dollar' },
+    { msg: "State 5: S→CC• complete → reduce S→CC on ALL terminals: r1", row:5, col:'c' },
+    { msg: "State 5: r1 on d", row:5, col:'d' },
+    { msg: "State 5: r1 on $", row:5, col:'dollar' },
+    { msg: "State 6: C→cC• complete → reduce C→cC on ALL terminals: r2", row:6, col:'c' },
+    { msg: "State 6: r2 on d", row:6, col:'d' },
+    { msg: "State 6: r2 on $", row:6, col:'dollar' },
+  ];
+
+  const cols = ['c', 'd', 'dollar', 'S', 'C'];
+  let revealedUpTo = -1;
+
+  function renderTable(upToStep) {
+    tbody.innerHTML = '';
+    tableData.forEach((row, ri) => {
+      const tr = document.createElement('tr');
+      const stateCell = document.createElement('td');
+      stateCell.style.cssText = 'font-weight:700; text-align:center; color:var(--text-dim);';
+      stateCell.textContent = row.state;
+      tr.appendChild(stateCell);
+
+      ['c', 'd', 'dollar', 'S', 'C'].forEach((col, ci) => {
+        const td = document.createElement('td');
+        td.style.textAlign = 'center';
+        if (ci === 3) td.className = 'divider-col';
+
+        // Check if this cell has been revealed
+        let revealed = false;
+        for (let s = 0; s <= upToStep; s++) {
+          if (tableSteps[s] && tableSteps[s].row === ri && tableSteps[s].col === col) {
+            revealed = true; break;
+          }
+        }
+
+        // Check if this is the currently highlighted step
+        const isActive = upToStep >= 0 && tableSteps[upToStep] &&
+          tableSteps[upToStep].row === ri && tableSteps[upToStep].col === col;
+
+        const val = row[col];
+        if (revealed && val) {
+          if (val === 'acc') {
+            td.className += ' cell-accept';
+            td.textContent = 'acc';
+          } else if (val.startsWith('s')) {
+            td.className += ' cell-shift';
+            td.textContent = val;
+          } else if (val.startsWith('r')) {
+            td.className += ' cell-reduce';
+            td.textContent = val;
+          } else {
+            td.className += ' cell-goto';
+            td.textContent = val;
+          }
+          if (isActive) td.style.outline = '2px solid var(--primary)';
+        } else if (revealed) {
+          // empty revealed
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+
+    // Update log
+    logDiv.innerHTML = '';
+    for (let s = 0; s <= Math.min(upToStep, tableSteps.length - 1); s++) {
+      const entry = document.createElement('div');
+      entry.className = 'log-entry' + (s === upToStep ? ' log-shift' : '');
+      entry.textContent = `[${s + 1}] ${tableSteps[s].msg}`;
+      logDiv.appendChild(entry);
+    }
+    if (logDiv.lastChild) logDiv.lastChild.scrollIntoView({ block: 'nearest' });
+  }
+
+  const anim = new StepAnimator(tableSteps.length - 1, {
+    onStep: (idx) => renderTable(idx),
+    counterEl: document.getElementById('table-counter'),
+    playBtn: document.getElementById('table-play'),
+    speedEl: document.getElementById('table-speed'),
+  });
+
+  document.getElementById('table-reset').onclick = () => { anim.reset(); renderTable(-1); };
+  document.getElementById('table-prev').onclick  = () => anim.prev();
+  document.getElementById('table-next').onclick  = () => anim.next();
+  document.getElementById('table-play').onclick  = () => anim.togglePlay();
+
+  renderTable(-1);
+})();
+
+/* ============================================================
+   Table Explanation Grid
+   ============================================================ */
+(function buildTableExplanations() {
+  const grid = document.getElementById('table-explanation-grid');
+  if (!grid) return;
+
+  const explanations = [
+    { entry: 'action[0][c] = s3', color: 'var(--shift)', reason: 'In state 0, seeing terminal c means shift to state 3. This comes from Goto(I₀, c) = I₃.' },
+    { entry: 'action[0][d] = s4', color: 'var(--shift)', reason: 'In state 0, seeing d means shift to state 4. Goto(I₀, d) = I₄.' },
+    { entry: 'goto[0][S] = 1', color: 'var(--goto)', reason: 'After reducing to S from state 0, go to state 1. This is the Goto(I₀, S) = I₁ transition.' },
+    { entry: 'goto[0][C] = 2', color: 'var(--goto)', reason: 'After reducing to C from state 0, go to state 2. Goto(I₀, C) = I₂.' },
+    { entry: 'action[1][$] = acc', color: '#22c55e', reason: 'State 1 contains S\'→S•. Dot at end with the augmented start — accept!' },
+    { entry: 'action[4][*] = r3', color: 'var(--reduce)', reason: 'State 4 has C→d•. Reduce C→d (production 3) on ALL terminals (LR(0) has no lookahead).' },
+    { entry: 'action[5][*] = r1', color: 'var(--reduce)', reason: 'State 5 has S→CC•. Reduce S→CC (production 1) on all terminals.' },
+    { entry: 'action[6][*] = r2', color: 'var(--reduce)', reason: 'State 6 has C→cC•. Reduce C→cC (production 2) on all terminals.' },
+  ];
+
+  explanations.forEach(ex => {
+    const div = document.createElement('div');
+    div.style.cssText = `padding:0.8rem 1rem; border-radius:8px; border:1px solid var(--border-2); background:var(--surface-2);`;
+    div.innerHTML = `
+      <div style="font-family:'JetBrains Mono',monospace; font-size:0.88rem; color:${ex.color}; font-weight:600; margin-bottom:0.4rem;">${ex.entry}</div>
+      <div style="font-size:0.8rem; color:var(--text-muted);">${ex.reason}</div>
+    `;
+    grid.appendChild(div);
+  });
+})();
+
+/* ============================================================
+   SECTION 6 — Parsing Simulation
+   ============================================================ */
+(function setupSimulation() {
+  const ctrlDiv = document.getElementById('sim-controls');
+  const tbody = document.getElementById('sim-tbody');
+  const stateDisplay = document.getElementById('sim-state-display');
+  if (!ctrlDiv) return;
+
+  ctrlDiv.innerHTML = buildControlsHTML('sim-');
+
+  const inputTokens = ['c', 'c', 'd', 'd', '$'];
+  const steps = simulateParse({ action, goto: gotoTable }, inputTokens, grammar.productions);
+
+  // State items for display
+  const stateItems = {
+    0: ["S' → •S", "S → •CC", "C → •cC", "C → •d"],
+    1: ["S' → S•"],
+    2: ["S → C•C", "C → •cC", "C → •d"],
+    3: ["C → c•C", "C → •cC", "C → •d"],
+    4: ["C → d•"],
+    5: ["S → CC•"],
+    6: ["C → cC•"],
+  };
+
+  function getTopState(step) {
+    const parts = step.stack.trim().split(/\s+/);
+    return parseInt(parts[parts.length - 1]);
+  }
+
+  const anim = new StepAnimator(steps.length - 1, {
+    onStep: (idx) => {
+      renderSimTable(tbody, steps, idx);
+
+      // Update DFA highlight
+      const topState = getTopState(steps[idx]);
+      if (window._dfaViz) {
+        window._dfaViz.highlight(topState);
+      }
+
+      // Update state display
+      const items = stateItems[topState] || [];
+      stateDisplay.innerHTML = `
+        <div style="font-size:0.85rem; font-weight:700; color:var(--primary); margin-bottom:0.6rem;">State ${topState} (top of stack)</div>
+        <div style="font-family:'JetBrains Mono',monospace; font-size:0.82rem;">
+          ${items.map(it => {
+            const isComplete = it.includes('•') && it.indexOf('•') === it.length - 1;
+            return `<div style="padding:0.3rem 0; border-bottom:1px solid var(--border); color:${isComplete ? 'var(--reduce)' : 'var(--text-muted)'};">${it.replace(/•/g, '<span class="dot">•</span>')}</div>`;
+          }).join('')}
+        </div>
+        <div style="margin-top:0.8rem; font-size:0.8rem; color:var(--text-dim);">
+          Action: <span style="color:var(--text); font-weight:600;">${steps[idx] ? steps[idx].action : ''}</span>
+        </div>
+      `;
+    },
+    counterEl: document.getElementById('sim-counter'),
+    playBtn: document.getElementById('sim-play'),
+    speedEl: document.getElementById('sim-speed'),
+  });
+
+  document.getElementById('sim-reset').onclick = () => anim.reset();
+  document.getElementById('sim-prev').onclick  = () => anim.prev();
+  document.getElementById('sim-next').onclick  = () => anim.next();
+  document.getElementById('sim-play').onclick  = () => anim.togglePlay();
+
+  anim.reset();
+})();
+</script>
+</body>
+</html>

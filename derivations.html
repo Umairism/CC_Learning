@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parse Trees & Derivations — Compiler Construction</title>
+  <meta name="description" content="Understand leftmost and rightmost derivations, parse trees, and the critical insight that LR parsing is rightmost derivation in reverse. Animated visual guide.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ════════════════════════════════════════════
+       DERIVATIONS PAGE — Extra Styles
+    ════════════════════════════════════════════ */
+
+    /* Parse Tree SVG */
+    .tree-svg-container {
+      background: var(--surface-2);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      padding: 1rem;
+      overflow-x: auto;
+      min-height: 320px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #parse-tree-svg {
+      width: 100%;
+      max-width: 780px;
+      height: 340px;
+    }
+    .tree-node circle { stroke-width: 2px; }
+    .tree-node.nt circle { fill: rgba(59,130,246,.25); stroke: #3b82f6; }
+    .tree-node.t  circle { fill: rgba(34,197,94,.25);  stroke: #22c55e; }
+    .tree-node text { font-family: 'Courier New', monospace; font-size: 13px; font-weight: 700; fill: #f8fafc; }
+    .tree-link { fill: none; stroke: rgba(255,255,255,.2); stroke-width: 1.5px; }
+    @keyframes fadeInScale {
+      from { opacity: 0; transform: scale(.4); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    .tree-node.new { animation: fadeInScale .4s ease-out forwards; }
+    @keyframes drawLine { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+    .tree-link.new { stroke-dasharray: 100; animation: drawLine .35s ease-out forwards; }
+
+    /* Derivation stepper */
+    .deriv-stepper {
+      background: var(--surface-2);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin: 1.25rem 0;
+    }
+    .deriv-stepper-header {
+      background: var(--surface-3);
+      padding: .75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .deriv-stepper-title { font-weight: 700; font-size: .9rem; color: var(--text-muted); }
+    .deriv-step-display {
+      padding: 1.25rem;
+    }
+    .deriv-current-string {
+      font-family: 'Courier New', monospace;
+      font-size: 1.1rem;
+      padding: .75rem 1rem;
+      background: var(--surface-3);
+      border-radius: 8px;
+      margin-bottom: .75rem;
+      min-height: 50px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .3rem;
+      line-height: 1.8;
+    }
+    .deriv-rule-applied {
+      font-size: .85rem;
+      color: var(--text-muted);
+      padding: .3rem .75rem;
+      border-radius: 5px;
+      background: rgba(168,85,247,.1);
+      border: 1px solid rgba(168,85,247,.25);
+      display: inline-block;
+      margin-bottom: .5rem;
+    }
+    .deriv-expanding {
+      background: rgba(249,115,22,.25) !important;
+      border: 1px solid rgba(249,115,22,.5) !important;
+      border-radius: 4px;
+      padding: .05rem .25rem;
+      animation: pulseOrange 1s ease-in-out;
+    }
+    @keyframes pulseOrange {
+      0%,100% { background: rgba(249,115,22,.15); }
+      50%      { background: rgba(249,115,22,.4); }
+    }
+    .deriv-rightmost-hl {
+      background: rgba(168,85,247,.25) !important;
+      border: 1px solid rgba(168,85,247,.5) !important;
+      border-radius: 4px;
+      padding: .05rem .25rem;
+      animation: pulsePurple 1s ease-in-out;
+    }
+    @keyframes pulsePurple {
+      0%,100% { background: rgba(168,85,247,.15); }
+      50%      { background: rgba(168,85,247,.4); }
+    }
+    .sym-nt-inline { color: #93c5fd; font-weight: 700; }
+    .sym-t-inline  { color: #86efac; font-weight: 600; }
+    .sym-eps-inline{ color: #c084fc; font-style: italic; }
+
+    /* Step log for derivation */
+    .deriv-log {
+      max-height: 200px;
+      overflow-y: auto;
+      padding: .75rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface-3);
+    }
+    .deriv-log-row {
+      display: flex;
+      gap: .75rem;
+      align-items: flex-start;
+      padding: .3rem 0;
+      border-bottom: 1px solid rgba(255,255,255,.04);
+      font-size: .83rem;
+    }
+    .deriv-log-num { color: var(--text-muted); min-width: 22px; text-align: right; }
+    .deriv-log-str { font-family: 'Courier New', monospace; flex: 1; }
+    .deriv-log-rule { color: #a855f7; font-size: .78rem; }
+    .deriv-log-row.active-log { background: rgba(249,115,22,.08); border-radius: 4px; }
+
+    /* Critical Link section */
+    .critical-link-section {
+      background: linear-gradient(135deg, rgba(108,99,255,.12) 0%, rgba(168,85,247,.08) 100%);
+      border: 1px solid rgba(108,99,255,.3);
+      border-radius: 16px;
+      padding: 2rem;
+      margin: 1.5rem 0;
+    }
+    .critical-link-header {
+      text-align: center;
+      margin-bottom: 1.5rem;
+    }
+    .critical-link-header h2 {
+      font-size: 1.5rem;
+      background: linear-gradient(135deg, #6c63ff, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: .4rem;
+    }
+    .two-col-compare {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 1rem;
+      align-items: start;
+    }
+    @media (max-width: 700px) {
+      .two-col-compare {
+        grid-template-columns: 1fr;
+      }
+      .compare-divider { display: none; }
+    }
+    .compare-col {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.25rem;
+      border-top: 3px solid;
+    }
+    .compare-col.rightmost { border-color: #a855f7; }
+    .compare-col.lr-parser  { border-color: #22c55e; }
+    .compare-col-title {
+      font-size: .85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: .75rem;
+    }
+    .compare-col.rightmost .compare-col-title { color: #a855f7; }
+    .compare-col.lr-parser  .compare-col-title { color: #22c55e; }
+    .compare-divider {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: .3rem;
+      color: #6c63ff;
+      font-size: 1.2rem;
+      padding-top: 2rem;
+    }
+    .compare-row {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .4rem .5rem;
+      border-radius: 6px;
+      margin-bottom: .3rem;
+      font-family: 'Courier New', monospace;
+      font-size: .82rem;
+      transition: background .2s;
+    }
+    .compare-row:hover { background: rgba(255,255,255,.04); }
+    .compare-row.highlighted {
+      background: rgba(108,99,255,.15) !important;
+      border: 1px solid rgba(108,99,255,.3);
+    }
+    .compare-step-num {
+      color: var(--text-muted);
+      min-width: 18px;
+      font-size: .75rem;
+    }
+    .compare-action {
+      flex: 1;
+    }
+    .compare-tag {
+      font-size: .7rem;
+      padding: .1rem .4rem;
+      border-radius: 4px;
+      font-family: sans-serif;
+    }
+    .tag-s { background: rgba(34,197,94,.2);  color: #22c55e; }
+    .tag-r { background: rgba(249,115,22,.2); color: #f97316; }
+    .tag-a { background: rgba(108,99,255,.2); color: #a78bfa; }
+
+    /* Summary 3-things */
+    .three-things {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1.25rem;
+      margin: 1.25rem 0;
+    }
+    @media (max-width: 700px) { .three-things { grid-template-columns: 1fr; } }
+    .thing-card {
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 1.5rem;
+      text-align: center;
+      border-top: 4px solid;
+      transition: transform .2s;
+    }
+    .thing-card:hover { transform: translateY(-3px); }
+    .thing-card:nth-child(1) { border-color: #f97316; }
+    .thing-card:nth-child(2) { border-color: #a855f7; }
+    .thing-card:nth-child(3) { border-color: #6c63ff; }
+    .thing-icon { font-size: 2.5rem; margin-bottom: .75rem; }
+    .thing-title { font-weight: 700; font-size: 1rem; margin-bottom: .4rem; }
+    .thing-card:nth-child(1) .thing-title { color: #f97316; }
+    .thing-card:nth-child(2) .thing-title { color: #a855f7; }
+    .thing-card:nth-child(3) .thing-title { color: #6c63ff; }
+    .thing-equiv {
+      font-size: .8rem;
+      padding: .3rem .75rem;
+      border-radius: 20px;
+      margin: .5rem auto;
+      display: inline-block;
+    }
+    .thing-card:nth-child(1) .thing-equiv { background: rgba(249,115,22,.15); color: #f97316; }
+    .thing-card:nth-child(2) .thing-equiv { background: rgba(168,85,247,.15); color: #c084fc; }
+    .thing-card:nth-child(3) .thing-equiv { background: rgba(108,99,255,.15); color: #a78bfa; }
+    .thing-desc { font-size: .85rem; color: var(--text-muted); line-height: 1.6; margin-top: .5rem; }
+
+    /* WOW banner */
+    .wow-banner {
+      background: linear-gradient(135deg, #1e1b4b 0%, #2e1065 100%);
+      border: 2px solid #6c63ff;
+      border-radius: 14px;
+      padding: 1.5rem 2rem;
+      margin: 1.5rem 0;
+      text-align: center;
+    }
+    .wow-banner h3 { color: #a78bfa; font-size: 1.2rem; margin-bottom: .5rem; }
+    .wow-formula {
+      font-family: 'Courier New', monospace;
+      font-size: 1rem;
+      color: #e2e8f0;
+      margin: .5rem 0;
+      padding: .75rem 1rem;
+      background: rgba(0,0,0,.3);
+      border-radius: 8px;
+      display: inline-block;
+    }
+
+    /* Controls row */
+    .controls-row {
+      display: flex;
+      gap: .5rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* Step indicator pill */
+    .step-pill {
+      background: var(--surface-3);
+      border-radius: 20px;
+      padding: .25rem .75rem;
+      font-size: .82rem;
+      color: var(--text-muted);
+    }
+
+    /* Progress bar */
+    .deriv-progress {
+      height: 3px;
+      background: var(--surface-3);
+      border-radius: 2px;
+      margin: .5rem 0;
+    }
+    .deriv-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #6c63ff, #a855f7);
+      border-radius: 2px;
+      transition: width .3s;
+    }
+
+    /* Comparison table for final section */
+    .comparison-table-simple {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .88rem;
+      margin: 1rem 0;
+    }
+    .comparison-table-simple th {
+      background: var(--surface-3);
+      padding: .6rem 1rem;
+      text-align: left;
+      color: var(--text-muted);
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .comparison-table-simple td {
+      padding: .6rem 1rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    .comparison-table-simple tr:last-child td { border-bottom: none; }
+    .comparison-table-simple tr:hover td { background: rgba(255,255,255,.02); }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link active">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+
+  <!-- ══════════════════════════════════════════════════════
+       HERO
+  ══════════════════════════════════════════════════════ -->
+  <section class="page-hero">
+    <div class="container">
+      <div class="page-badge">Chapter 4</div>
+      <h1>Parse Trees &amp; Derivations</h1>
+      <p class="hero-subtitle">
+        How grammars generate strings — and why the <em>order</em> of expansion
+        is the fundamental difference between top-down and bottom-up parsing.
+        The critical insight: <strong>LR = Rightmost Derivation in Reverse.</strong>
+      </p>
+      <div class="hero-tags" style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:1rem;">
+        <span class="tag-primary">Parse Trees</span>
+        <span class="tag-reduce">Leftmost Derivation</span>
+        <span class="tag-lookahead">Rightmost Derivation</span>
+        <span class="tag-shift">LR = Reverse Rightmost</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════
+       SECTION 1 — WHAT IS A PARSE TREE
+  ══════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-label">Section 1</span>
+        <h2>What is a Parse Tree?</h2>
+        <p>A parse tree is a visual representation of a derivation. It captures the grammatical structure
+           of an input string, showing <em>which rules were applied</em> to derive it from the start symbol.</p>
+      </div>
+
+      <!-- Key Properties -->
+      <div class="card-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-bottom:1.5rem;">
+        <div class="card" style="border-top:3px solid #3b82f6;">
+          <div style="font-size:1.3rem;margin-bottom:.4rem;">🔵</div>
+          <h3 style="color:#93c5fd;font-size:.95rem;margin-bottom:.4rem;">Internal Nodes</h3>
+          <p style="font-size:.84rem;color:var(--text-muted);line-height:1.6;">
+            Each internal node is a <strong>non-terminal</strong>. Its children represent the right-hand
+            side of the production rule that was applied.
+          </p>
+        </div>
+        <div class="card" style="border-top:3px solid #22c55e;">
+          <div style="font-size:1.3rem;margin-bottom:.4rem;">🟢</div>
+          <h3 style="color:#86efac;font-size:.95rem;margin-bottom:.4rem;">Leaf Nodes</h3>
+          <p style="font-size:.84rem;color:var(--text-muted);line-height:1.6;">
+            Each leaf node is a <strong>terminal</strong> or ε. Reading leaves left-to-right
+            gives you the original input string.
+          </p>
+        </div>
+        <div class="card" style="border-top:3px solid #f97316;">
+          <div style="font-size:1.3rem;margin-bottom:.4rem;">🟠</div>
+          <h3 style="color:#fb923c;font-size:.95rem;margin-bottom:.4rem;">Root Node</h3>
+          <p style="font-size:.84rem;color:var(--text-muted);line-height:1.6;">
+            The root is always the <strong>start symbol</strong> S (or E in our grammar).
+            Every derivation begins here.
+          </p>
+        </div>
+        <div class="card" style="border-top:3px solid #6c63ff;">
+          <div style="font-size:1.3rem;margin-bottom:.4rem;">🟣</div>
+          <h3 style="color:#a78bfa;font-size:.95rem;margin-bottom:.4rem;">Unique Tree</h3>
+          <p style="font-size:.84rem;color:var(--text-muted);line-height:1.6;">
+            An <strong>unambiguous</strong> grammar produces exactly one parse tree per input string.
+            Ambiguous grammars are problematic for parsers.
+          </p>
+        </div>
+      </div>
+
+      <!-- Parse Tree Animation -->
+      <h3 style="margin-bottom:.75rem;font-size:1rem;">
+        🎬 Building the Parse Tree for <code style="background:var(--surface-3);padding:.15rem .4rem;border-radius:4px;">id + id * id</code>
+      </h3>
+
+      <div class="deriv-stepper">
+        <div class="deriv-stepper-header">
+          <span class="deriv-stepper-title">Parse Tree Construction — LL(1) Grammar</span>
+          <div class="controls-row">
+            <button class="anim-btn" id="tree-prev">⏮ Prev</button>
+            <button class="anim-btn" id="tree-play">▶ Play</button>
+            <button class="anim-btn" id="tree-next">Next ⏭</button>
+            <button class="anim-btn" id="tree-reset">↺</button>
+            <span class="step-pill" id="tree-step-info">Step 0 / 12</span>
+          </div>
+        </div>
+        <div class="deriv-progress"><div class="deriv-progress-bar" id="tree-prog" style="width:0%"></div></div>
+
+        <div class="deriv-step-display">
+          <!-- Tree SVG -->
+          <div class="tree-svg-container">
+            <svg id="parse-tree-svg" viewBox="0 0 780 340"></svg>
+          </div>
+
+          <!-- Current derivation string -->
+          <div style="margin-top:1rem;">
+            <div style="font-size:.78rem;color:var(--text-muted);margin-bottom:.3rem;">Current sentential form:</div>
+            <div class="deriv-current-string" id="tree-curr-str">
+              <span class="sym-nt-inline">E</span>
+            </div>
+            <div id="tree-rule-display" class="deriv-rule-applied" style="visibility:hidden;">— Start —</div>
+          </div>
+        </div>
+
+        <!-- Log -->
+        <div class="deriv-log" id="tree-log">
+          <div class="deriv-log-row active-log">
+            <span class="deriv-log-num">0</span>
+            <span class="deriv-log-str"><span class="sym-nt-inline">E</span></span>
+            <span class="deriv-log-rule">Start Symbol</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-box info" style="margin-top:1rem;">
+        <strong>🔑 Key Insight:</strong> The parse tree is the <em>same regardless</em> of whether we derive
+        leftmost or rightmost. Only the <em>order of node visits</em> differs between derivation strategies —
+        the final tree structure is identical!
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════
+       SECTION 2 — LEFTMOST DERIVATION
+  ══════════════════════════════════════════════════════ -->
+  <section class="section" style="background:var(--surface-1);">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-label">Section 2</span>
+        <h2>Leftmost Derivation</h2>
+        <p>In a leftmost derivation, at each step we always expand the <strong>leftmost non-terminal</strong>.
+           This is the strategy used by <em>top-down parsers</em> (LL(1), recursive descent).</p>
+      </div>
+
+      <div class="info-box tip" style="margin-bottom:1.25rem;">
+        <strong>Rule:</strong> At each step, find the leftmost non-terminal in the current string and replace it
+        using one of its productions. The highlighted symbol (orange) is the one being expanded.
+      </div>
+
+      <div class="deriv-stepper">
+        <div class="deriv-stepper-header">
+          <div>
+            <span class="deriv-stepper-title">Leftmost Derivation of</span>
+            <code style="margin-left:.4rem;background:var(--surface-2);padding:.1rem .4rem;border-radius:4px;">id + id * id</code>
+          </div>
+          <div class="controls-row">
+            <button class="anim-btn" id="lm-prev">⏮ Prev</button>
+            <button class="anim-btn" id="lm-play">▶ Play</button>
+            <button class="anim-btn" id="lm-next">Next ⏭</button>
+            <button class="anim-btn" id="lm-reset">↺</button>
+            <span class="step-pill" id="lm-step-info">Step 0 / 11</span>
+          </div>
+        </div>
+        <div class="deriv-progress"><div class="deriv-progress-bar" id="lm-prog" style="width:0%"></div></div>
+
+        <div class="deriv-step-display">
+          <div style="font-size:.78rem;color:#f97316;margin-bottom:.3rem;">
+            🟠 Orange = leftmost non-terminal being expanded
+          </div>
+          <div class="deriv-current-string" id="lm-curr-str">
+            <span class="sym-nt-inline">E</span>
+          </div>
+          <div id="lm-rule-display" class="deriv-rule-applied">Start: E is the only (leftmost) non-terminal</div>
+        </div>
+
+        <div class="deriv-log" id="lm-log"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════
+       SECTION 3 — RIGHTMOST DERIVATION
+  ══════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-label">Section 3</span>
+        <h2>Rightmost Derivation</h2>
+        <p>In a rightmost derivation, at each step we always expand the <strong>rightmost non-terminal</strong>.
+           Crucially, <em>this is what LR parsers simulate — but in reverse!</em></p>
+      </div>
+
+      <div class="info-box" style="border-color:#a855f7;background:rgba(168,85,247,.08);margin-bottom:1.25rem;">
+        <strong style="color:#c084fc;">Rule:</strong> At each step, find the rightmost non-terminal
+        in the current string and replace it. The highlighted symbol (purple) is the one being expanded.
+        <br><strong style="color:#a855f7;margin-top:.3rem;display:block;">
+          ⚡ Remember: reading these steps bottom-to-top gives you what an LR parser does!
+        </strong>
+      </div>
+
+      <div class="deriv-stepper">
+        <div class="deriv-stepper-header">
+          <div>
+            <span class="deriv-stepper-title">Rightmost Derivation of</span>
+            <code style="margin-left:.4rem;background:var(--surface-2);padding:.1rem .4rem;border-radius:4px;">id + id * id</code>
+          </div>
+          <div class="controls-row">
+            <button class="anim-btn" id="rm-prev">⏮ Prev</button>
+            <button class="anim-btn" id="rm-play">▶ Play</button>
+            <button class="anim-btn" id="rm-next">Next ⏭</button>
+            <button class="anim-btn" id="rm-reset">↺</button>
+            <span class="step-pill" id="rm-step-info">Step 0 / 11</span>
+          </div>
+        </div>
+        <div class="deriv-progress"><div class="deriv-progress-bar" id="rm-prog" style="width:0%"></div></div>
+
+        <div class="deriv-step-display">
+          <div style="font-size:.78rem;color:#a855f7;margin-bottom:.3rem;">
+            🟣 Purple = rightmost non-terminal being expanded
+          </div>
+          <div class="deriv-current-string" id="rm-curr-str">
+            <span class="sym-nt-inline">E</span>
+          </div>
+          <div id="rm-rule-display" class="deriv-rule-applied" style="background:rgba(168,85,247,.1);border-color:rgba(168,85,247,.25);">
+            Start: E is the only (rightmost) non-terminal
+          </div>
+        </div>
+
+        <div class="deriv-log" id="rm-log"></div>
+      </div>
+
+      <!-- Same tree comparison -->
+      <div class="info-box info" style="margin-top:1rem;">
+        <strong>🌳 Same Parse Tree!</strong> Notice that both leftmost and rightmost derivations
+        produce the <em>same parse tree</em>. The only difference is the <em>order</em> in which
+        nodes are created. The grammatical structure of the input is unique.
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════
+       SECTION 4 — THE CRITICAL LINK (WOW moment)
+  ══════════════════════════════════════════════════════ -->
+  <section class="section" style="background:var(--surface-1);">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-label">Section 4 — ⚡ The Big Insight</span>
+        <h2>Why Rightmost Derivation Matters</h2>
+        <p>This is the most important connection in all of parsing theory. Understanding it unlocks
+           the intuition behind every LR parser you'll ever encounter.</p>
+      </div>
+
+      <!-- WOW Banner -->
+      <div class="wow-banner">
+        <h3>⚡ The Fundamental Theorem of LR Parsing</h3>
+        <div class="wow-formula">LR Parser = Rightmost Derivation Traced in REVERSE</div>
+        <p style="color:#c4b5fd;margin-top:.75rem;font-size:.9rem;line-height:1.7;">
+          An LR parser reads input <strong>Left</strong>-to-right and produces a
+          <strong>Rightmost</strong> derivation in reverse.<br>
+          Every shift = consuming a terminal. Every reduce = applying a grammar rule <em>backwards</em>.
+        </p>
+      </div>
+
+      <!-- Side-by-side comparison -->
+      <div class="critical-link-section">
+        <div class="critical-link-header">
+          <h2>Rightmost Derivation ↔ LR Parser Trace</h2>
+          <p style="color:#c4b5fd;font-size:.9rem;">
+            Reading the derivation steps bottom-to-top is <em>exactly</em> what an LR parser does.
+            Each reduce action corresponds to one derivation step — reversed.
+          </p>
+        </div>
+
+        <div class="two-col-compare">
+          <!-- Left: Rightmost Derivation (top to bottom) -->
+          <div class="compare-col rightmost">
+            <div class="compare-col-title">📜 Rightmost Derivation (top→bottom)</div>
+
+            <div class="compare-row" data-idx="0">
+              <span class="compare-step-num">0</span>
+              <span class="compare-action"><span class="sym-nt-inline">E</span></span>
+              <span class="compare-tag tag-a">start</span>
+            </div>
+            <div class="compare-row" data-idx="1">
+              <span class="compare-step-num">1</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-nt-inline">E′</span></span>
+              <span class="compare-tag tag-a">E→TE′</span>
+            </div>
+            <div class="compare-row" data-idx="2">
+              <span class="compare-step-num">2</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-nt-inline">T</span> <span class="sym-nt-inline">E′</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">E′→+TE′</span>
+            </div>
+            <div class="compare-row" data-idx="3">
+              <span class="compare-step-num">3</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-nt-inline">T</span> <span class="sym-eps-inline">ε</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">E′→ε</span>
+            </div>
+            <div class="compare-row" data-idx="4">
+              <span class="compare-step-num">4</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-nt-inline">F</span> <span class="sym-nt-inline">T′</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">T→FT′</span>
+            </div>
+            <div class="compare-row" data-idx="5">
+              <span class="compare-step-num">5</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-nt-inline">F</span> <span class="sym-t-inline">*</span> <span class="sym-nt-inline">F</span> <span class="sym-nt-inline">T′</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">T′→*FT′</span>
+            </div>
+            <div class="compare-row" data-idx="6">
+              <span class="compare-step-num">6</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-nt-inline">F</span> <span class="sym-t-inline">*</span> <span class="sym-nt-inline">F</span> <span class="sym-eps-inline">ε</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">T′→ε</span>
+            </div>
+            <div class="compare-row" data-idx="7">
+              <span class="compare-step-num">7</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-nt-inline">F</span> <span class="sym-t-inline">*</span> <span class="sym-t-inline">id</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">F→id</span>
+            </div>
+            <div class="compare-row" data-idx="8">
+              <span class="compare-step-num">8</span>
+              <span class="compare-action"><span class="sym-nt-inline">T</span> <span class="sym-t-inline">+</span> <span class="sym-t-inline">id</span> <span class="sym-t-inline">*</span> <span class="sym-t-inline">id</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">F→id</span>
+            </div>
+            <div class="compare-row" data-idx="9">
+              <span class="compare-step-num">9</span>
+              <span class="compare-action"><span class="sym-nt-inline">F</span> <span class="sym-nt-inline">T′</span> <span class="sym-t-inline">+</span> <span class="sym-t-inline">id</span> <span class="sym-t-inline">*</span> <span class="sym-t-inline">id</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">T→FT′</span>
+            </div>
+            <div class="compare-row" data-idx="10">
+              <span class="compare-step-num">10</span>
+              <span class="compare-action"><span class="sym-nt-inline">F</span> <span class="sym-eps-inline">ε</span> <span class="sym-t-inline">+</span> <span class="sym-t-inline">id</span> <span class="sym-t-inline">*</span> <span class="sym-t-inline">id</span></span>
+              <span style="font-size:.7rem;color:#a855f7;">T′→ε</span>
+            </div>
+            <div class="compare-row" data-idx="11">
+              <span class="compare-step-num">11</span>
+              <span class="compare-action"><span class="sym-t-inline">id</span> <span class="sym-t-inline">+</span> <span class="sym-t-inline">id</span> <span class="sym-t-inline">*</span> <span class="sym-t-inline">id</span></span>
+              <span style="font-size:.7rem;color:#22c55e;">F→id ✓</span>
+            </div>
+          </div>
+
+          <!-- Divider -->
+          <div class="compare-divider">
+            <span>⟺</span>
+            <span style="font-size:.7rem;color:var(--text-muted);writing-mode:vertical-rl;transform:rotate(180deg);letter-spacing:.1em;">READ BOTTOM-TO-TOP</span>
+          </div>
+
+          <!-- Right: LR Parser Trace -->
+          <div class="compare-col lr-parser">
+            <div class="compare-col-title">🤖 LR Parser Actions (bottom→top)</div>
+
+            <div class="compare-row" data-lr="11">
+              <span class="compare-step-num">1</span>
+              <span class="compare-action">Shift <span class="sym-t-inline">id</span></span>
+              <span class="compare-tag tag-s">shift</span>
+            </div>
+            <div class="compare-row" data-lr="10">
+              <span class="compare-step-num">2</span>
+              <span class="compare-action">Reduce <span class="sym-nt-inline">F</span> → <span class="sym-t-inline">id</span></span>
+              <span class="compare-tag tag-r">reduce</span>
+            </div>
+            <div class="compare-row" data-lr="9">
+              <span class="compare-step-num">3</span>
+              <span class="compare-action">Reduce <span class="sym-nt-inline">T′</span> → <span class="sym-eps-inline">ε</span></span>
+              <span class="compare-tag tag-r">reduce</span>
+            </div>
+            <div class="compare-row" data-lr="8">
+              <span class="compare-step-num">4</span>
+              <span class="compare-action">Reduce <span class="sym-nt-inline">T</span> → <span class="sym-nt-inline">F</span><span class="sym-nt-inline">T′</span></span>
+              <span class="compare-tag tag-r">reduce</span>
+            </div>
+            <div class="compare-row" data-lr="7">
+              <span class="compare-step-num">5</span>
+              <span class="compare-action">Shift <span class="sym-t-inline">+</span></span>
+              <span class="compare-tag tag-s">shift</span>
+            </div>
+            <div class="compare-row" data-lr="6">
+              <span class="compare-step-num">6</span>
+              <span class="compare-action">Shift <span class="sym-t-inline">id</span></span>
+              <span class="compare-tag tag-s">shift</span>
+            </div>
+            <div class="compare-row" data-lr="5">
+              <span class="compare-step-num">7</span>
+              <span class="compare-action">Reduce <span class="sym-nt-inline">F</span> → <span class="sym-t-inline">id</span></span>
+              <span class="compare-tag tag-r">reduce</span>
+            </div>
+            <div class="compare-row" data-lr="4">
+              <span class="compare-step-num">8</span>
+              <span class="compare-action">Shift <span class="sym-t-inline">*</span></span>
+              <span class="compare-tag tag-s">shift</span>
+            </div>
+            <div class="compare-row" data-lr="3">
+              <span class="compare-step-num">9</span>
+              <span class="compare-action">Shift <span class="sym-t-inline">id</span></span>
+              <span class="compare-tag tag-s">shift</span>
+            </div>
+            <div class="compare-row" data-lr="2">
+              <span class="compare-step-num">10</span>
+              <span class="compare-action">Reduce <span class="sym-nt-inline">F</span> → <span class="sym-t-inline">id</span></span>
+              <span class="compare-tag tag-r">reduce</span>
+            </div>
+            <div class="compare-row" data-lr="1">
+              <span class="compare-step-num">11</span>
+              <span class="compare-action">Reduce <span class="sym-nt-inline">T</span>/<span class="sym-nt-inline">T′</span>/Accept</span>
+              <span class="compare-tag tag-a">accept</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive highlighting -->
+        <div style="margin-top:1.25rem;text-align:center;">
+          <button class="anim-btn" id="link-highlight" style="background:#6c63ff;color:#fff;border:none;padding:.6rem 1.5rem;border-radius:8px;cursor:pointer;font-weight:700;">
+            ✨ Highlight Connections
+          </button>
+          <p style="margin-top:.5rem;font-size:.82rem;color:var(--text-muted);">
+            Click to highlight corresponding rows between the derivation and LR trace
+          </p>
+        </div>
+      </div>
+
+      <!-- Animated step-by-step LR trace -->
+      <h3 style="margin:1.5rem 0 .75rem;font-size:1rem;">
+        🎬 LR Parser Stack Trace for <code>id + id * id</code>
+      </h3>
+      <div class="table-wrapper">
+        <table class="parse-table" id="lr-trace-table">
+          <thead>
+            <tr>
+              <th>Step</th>
+              <th>Stack</th>
+              <th>Input</th>
+              <th>Action</th>
+              <th>Why (Derivation Link)</th>
+            </tr>
+          </thead>
+          <tbody id="lr-trace-body">
+          </tbody>
+        </table>
+      </div>
+
+      <div class="info-box" style="border-color:#6c63ff;background:rgba(108,99,255,.08);margin-top:1rem;">
+        <strong style="color:#a78bfa;">🔑 The Aha Moment:</strong>
+        Each <strong>reduce</strong> action in the LR trace corresponds to applying a grammar rule <em>backwards</em>.
+        When we reduce "id → F," we are recognizing that we've just derived "id" from F in the rightmost derivation.
+        The stack accumulates a <em>reversed rightmost sentential form</em> at every step.
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════
+       SECTION 5 — SUMMARY
+  ══════════════════════════════════════════════════════ -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <span class="section-label">Summary</span>
+        <h2>3 Things Every Parser Student Must Know</h2>
+        <p>These three facts are the foundation of everything that follows in LR parsing theory.</p>
+      </div>
+
+      <div class="three-things">
+        <div class="thing-card">
+          <div class="thing-icon">⬇️</div>
+          <div class="thing-title">Leftmost Derivation</div>
+          <div class="thing-equiv">Top-down Parsing</div>
+          <div class="thing-desc">
+            Always expand the <strong>leftmost</strong> non-terminal. This is what LL(1) and recursive-descent
+            parsers do. They predict which rule to apply by looking ahead at the next input token.
+          </div>
+        </div>
+        <div class="thing-card">
+          <div class="thing-icon">⬆️</div>
+          <div class="thing-title">Rightmost Derivation (Reversed)</div>
+          <div class="thing-equiv">Bottom-up (LR) Parsing</div>
+          <div class="thing-desc">
+            LR parsers simulate the <strong>rightmost</strong> derivation in reverse. They shift tokens
+            onto a stack and reduce when they recognize the right-hand side of a production rule.
+          </div>
+        </div>
+        <div class="thing-card">
+          <div class="thing-icon">🌳</div>
+          <div class="thing-title">Same Parse Tree</div>
+          <div class="thing-equiv">Unique Grammatical Structure</div>
+          <div class="thing-desc">
+            Both derivation orders produce the <strong>same parse tree</strong> for an unambiguous grammar.
+            The tree is unique — the derivation order only affects how we visit nodes, not the structure.
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparison Table -->
+      <h3 style="margin:1.5rem 0 .75rem;font-size:1rem;">Derivation Comparison at a Glance</h3>
+      <table class="comparison-table-simple">
+        <thead>
+          <tr>
+            <th>Property</th>
+            <th style="color:#f97316;">Leftmost Derivation</th>
+            <th style="color:#a855f7;">Rightmost Derivation</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Which NT is expanded?</strong></td>
+            <td>Leftmost non-terminal in string</td>
+            <td>Rightmost non-terminal in string</td>
+          </tr>
+          <tr>
+            <td><strong>Associated parser type</strong></td>
+            <td>LL (top-down): LL(1), recursive descent</td>
+            <td>LR (bottom-up): LR(0), SLR, CLR, LALR</td>
+          </tr>
+          <tr>
+            <td><strong>Direction of construction</strong></td>
+            <td>Root → leaves (expansion)</td>
+            <td>Leaves → root (reduction, when reversed)</td>
+          </tr>
+          <tr>
+            <td><strong>Handles left recursion?</strong></td>
+            <td>❌ Causes infinite loop</td>
+            <td>✅ Handles naturally</td>
+          </tr>
+          <tr>
+            <td><strong>Grammar power</strong></td>
+            <td>LL(k) grammars (strict subset)</td>
+            <td>LR(k) grammars (much larger set)</td>
+          </tr>
+          <tr>
+            <td><strong>Parse tree result</strong></td>
+            <td colspan="2" style="text-align:center;color:#22c55e;">
+              ✅ Identical for unambiguous grammars
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="info-box tip" style="margin-top:1.25rem;">
+        <strong>🔗 What's Next:</strong>
+        <ul style="margin:.5rem 0 0 1rem;color:var(--text-muted);">
+          <li><a href="recursive-descent.html" style="color:#22c55e;">Page 5 (Recursive Descent)</a> — Leftmost derivation in action, implemented as recursive function calls</li>
+          <li><a href="ll1.html" style="color:#22c55e;">Page 6 (LL(1))</a> — Table-driven leftmost derivation with lookahead</li>
+          <li><a href="lr0.html" style="color:#22c55e;">Page 7 (LR(0))</a> — Rightmost derivation in reverse begins here!</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE NAV -->
+  <div class="page-nav">
+    <a href="cfg.html" class="page-nav-btn prev">← 3. CFG</a>
+    <a href="recursive-descent.html" class="page-nav-btn next">5. Recursive Descent →</a>
+  </div>
+
+</div><!-- /page-wrapper -->
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/cfg-engine.js"></script>
+<script src="js/lr-engine.js"></script>
+<script src="js/dfa-visualizer.js"></script>
+<script>
+/* ══════════════════════════════════════════════════════
+   DERIVATIONS PAGE — JAVASCRIPT
+══════════════════════════════════════════════════════ */
+
+/* ─── HELPER: make a colored symbol span ─── */
+function makeSpan(text, type) {
+  if (type === 'nt') return `<span class="sym-nt-inline">${text}</span>`;
+  if (type === 't')  return `<span class="sym-t-inline">${text}</span>`;
+  if (type === 'eps') return `<span class="sym-eps-inline">ε</span>`;
+  return text;
+}
+
+/* ─── Symbol coloring helper ─── */
+const NT_SET = new Set(['E', 'E′', "E'", 'T', 'T′', "T'", 'F']);
+function colorizeToken(tok) {
+  if (tok === 'ε') return makeSpan('ε', 'eps');
+  if (NT_SET.has(tok)) return makeSpan(tok, 'nt');
+  return makeSpan(tok, 't');
+}
+function colorizeString(tokens) {
+  return tokens.map(colorizeToken).join(' ');
+}
+
+/* ══════════════════════════════════════════
+   SECTION 1: PARSE TREE ANIMATION
+══════════════════════════════════════════ */
+const svg = d3.select('#parse-tree-svg');
+const W = 780, H = 340;
+
+// Parse tree structure for id + id * id
+// We'll build this incrementally step by step
+// Node format: {id, label, type, parent, x, y, children:[]}
+const TREE_STEPS = [
+  // Step 0: Root
+  { addNodes: [{ id:'e0', label:'E', type:'nt', x:390, y:30, parent:null }], links:[], str:[['E','nt']], rule:'Start: E is the start symbol' },
+  // Step 1: E → T E′
+  { addNodes:[
+      { id:'t0',  label:'T',  type:'nt', x:260, y:90, parent:'e0' },
+      { id:'ep0', label:"E′", type:'nt', x:520, y:90, parent:'e0' },
+    ], links:[['e0','t0'],['e0','ep0']],
+    str:[['T','nt'],["E′",'nt']], rule:'E → TE′' },
+  // Step 2: T → F T′
+  { addNodes:[
+      { id:'f0', label:'F',  type:'nt', x:160, y:150, parent:'t0' },
+      { id:'tp0',label:"T′", type:'nt', x:310, y:150, parent:'t0' },
+    ], links:[['t0','f0'],['t0','tp0']],
+    str:[['F','nt'],["T′",'nt'],["E′",'nt']], rule:'T → FT′' },
+  // Step 3: F → id
+  { addNodes:[{ id:'id0', label:'id', type:'t', x:160, y:210, parent:'f0' }],
+    links:[['f0','id0']],
+    str:[['id','t'],["T′",'nt'],["E′",'nt']], rule:'F → id' },
+  // Step 4: T′ → ε
+  { addNodes:[{ id:'eps0', label:'ε', type:'t', x:310, y:210, parent:'tp0' }],
+    links:[['tp0','eps0']],
+    str:[['id','t'],["E′",'nt']], rule:"T′ → ε" },
+  // Step 5: E′ → + T E′
+  { addNodes:[
+      { id:'plus0', label:'+',  type:'t',  x:430, y:150, parent:'ep0' },
+      { id:'t1',    label:'T',  type:'nt', x:560, y:150, parent:'ep0' },
+      { id:'ep1',   label:"E′", type:'nt', x:690, y:150, parent:'ep0' },
+    ], links:[['ep0','plus0'],['ep0','t1'],['ep0','ep1']],
+    str:[['id','t'],['+','t'],['T','nt'],["E′",'nt']], rule:"E′ → +TE′" },
+  // Step 6: T → F T′
+  { addNodes:[
+      { id:'f1',  label:'F',  type:'nt', x:500, y:210, parent:'t1' },
+      { id:'tp1', label:"T′", type:'nt', x:620, y:210, parent:'t1' },
+    ], links:[['t1','f1'],['t1','tp1']],
+    str:[['id','t'],['+','t'],['F','nt'],["T′",'nt'],["E′",'nt']], rule:'T → FT′' },
+  // Step 7: F → id
+  { addNodes:[{ id:'id1', label:'id', type:'t', x:500, y:270, parent:'f1' }],
+    links:[['f1','id1']],
+    str:[['id','t'],['+','t'],['id','t'],["T′",'nt'],["E′",'nt']], rule:'F → id' },
+  // Step 8: T′ → * F T′
+  { addNodes:[
+      { id:'star0', label:'*',  type:'t',  x:580, y:270, parent:'tp1' },
+      { id:'f2',    label:'F',  type:'nt', x:640, y:270, parent:'tp1' },
+      { id:'tp2',   label:"T′", type:'nt', x:710, y:270, parent:'tp1' },
+    ], links:[['tp1','star0'],['tp1','f2'],['tp1','tp2']],
+    str:[['id','t'],['+','t'],['id','t'],['*','t'],['F','nt'],["T′",'nt'],["E′",'nt']], rule:"T′ → *FT′" },
+  // Step 9: F → id
+  { addNodes:[{ id:'id2', label:'id', type:'t', x:640, y:320, parent:'f2' }],
+    links:[['f2','id2']],
+    str:[['id','t'],['+','t'],['id','t'],['*','t'],['id','t'],["T′",'nt'],["E′",'nt']], rule:'F → id' },
+  // Step 10: T′ → ε
+  { addNodes:[{ id:'eps1', label:'ε', type:'t', x:710, y:320, parent:'tp2' }],
+    links:[['tp2','eps1']],
+    str:[['id','t'],['+','t'],['id','t'],['*','t'],['id','t'],["E′",'nt']], rule:"T′ → ε" },
+  // Step 11: E′ → ε
+  { addNodes:[{ id:'eps2', label:'ε', type:'t', x:690, y:210, parent:'ep1' }],
+    links:[['ep1','eps2']],
+    str:[['id','t'],['+','t'],['id','t'],['*','t'],['id','t']], rule:"E′ → ε  ✓ Done!" },
+];
+
+let treeNodes = {};
+let treeStep = 0;
+let treeInterval = null;
+
+function renderTree(upToStep) {
+  svg.selectAll('*').remove();
+  treeNodes = {};
+
+  // Collect all nodes and links up to this step
+  let allNodes = [];
+  let allLinks = [];
+  const newNodeIds  = new Set();
+  const newLinkKeys = new Set();
+
+  for (let s = 0; s <= upToStep; s++) {
+    const step = TREE_STEPS[s];
+    step.addNodes.forEach(n => {
+      allNodes.push(n);
+      treeNodes[n.id] = n;
+      if (s === upToStep) newNodeIds.add(n.id);
+    });
+    step.links.forEach(([p, c]) => {
+      allLinks.push([p, c]);
+      if (s === upToStep) newLinkKeys.add(`${p}-${c}`);
+    });
+  }
+
+  // Draw links
+  allLinks.forEach(([pid, cid]) => {
+    const p = treeNodes[pid], c = treeNodes[cid];
+    if (!p || !c) return;
+    const isNew = newLinkKeys.has(`${pid}-${cid}`);
+    svg.append('line')
+      .attr('class', 'tree-link' + (isNew ? ' new' : ''))
+      .attr('x1', p.x).attr('y1', p.y + 14)
+      .attr('x2', c.x).attr('y2', c.y - 14);
+  });
+
+  // Draw nodes
+  allNodes.forEach(n => {
+    const isNew = newNodeIds.has(n.id);
+    const g = svg.append('g')
+      .attr('class', `tree-node ${n.type}${isNew ? ' new' : ''}`)
+      .attr('transform', `translate(${n.x},${n.y})`);
+    g.append('circle').attr('r', n.type === 't' ? 12 : 15);
+    g.append('text')
+      .attr('text-anchor', 'middle')
+      .attr('dy', '0.35em')
+      .attr('font-size', n.label.length > 2 ? '9px' : '11px')
+      .text(n.label);
+  });
+}
+
+function updateTreeUI() {
+  const step = TREE_STEPS[treeStep];
+  document.getElementById('tree-step-info').textContent = `Step ${treeStep} / ${TREE_STEPS.length - 1}`;
+  document.getElementById('tree-prog').style.width = `${(treeStep/(TREE_STEPS.length-1))*100}%`;
+
+  // Update string display
+  const strEl = document.getElementById('tree-curr-str');
+  strEl.innerHTML = colorizeString(step.str.map(([t]) => t));
+
+  // Update rule
+  const ruleEl = document.getElementById('tree-rule-display');
+  ruleEl.textContent = step.rule;
+  ruleEl.style.visibility = 'visible';
+
+  // Update log
+  const log = document.getElementById('tree-log');
+  const existing = log.querySelector(`[data-step="${treeStep}"]`);
+  if (!existing) {
+    const row = document.createElement('div');
+    row.className = 'deriv-log-row active-log';
+    row.dataset.step = treeStep;
+    row.innerHTML = `
+      <span class="deriv-log-num">${treeStep}</span>
+      <span class="deriv-log-str">${colorizeString(step.str.map(([t]) => t))}</span>
+      <span class="deriv-log-rule">${step.rule}</span>
+    `;
+    log.querySelectorAll('.deriv-log-row').forEach(r => r.classList.remove('active-log'));
+    log.appendChild(row);
+    log.scrollTop = log.scrollHeight;
+  } else {
+    log.querySelectorAll('.deriv-log-row').forEach(r => r.classList.remove('active-log'));
+    existing.classList.add('active-log');
+  }
+
+  renderTree(treeStep);
+}
+
+document.getElementById('tree-prev').addEventListener('click', () => {
+  if (treeStep > 0) { treeStep--; updateTreeUI(); }
+});
+document.getElementById('tree-next').addEventListener('click', () => {
+  if (treeStep < TREE_STEPS.length - 1) { treeStep++; updateTreeUI(); }
+});
+document.getElementById('tree-reset').addEventListener('click', () => {
+  clearInterval(treeInterval); treeInterval = null;
+  treeStep = 0; updateTreeUI();
+  document.getElementById('tree-log').innerHTML = '';
+  updateTreeUI();
+});
+document.getElementById('tree-play').addEventListener('click', function() {
+  if (treeInterval) {
+    clearInterval(treeInterval); treeInterval = null;
+    this.textContent = '▶ Play';
+  } else {
+    this.textContent = '⏸ Pause';
+    treeInterval = setInterval(() => {
+      if (treeStep < TREE_STEPS.length - 1) { treeStep++; updateTreeUI(); }
+      else { clearInterval(treeInterval); treeInterval = null; document.getElementById('tree-play').textContent = '▶ Play'; }
+    }, 1200);
+  }
+});
+
+// Initial render
+updateTreeUI();
+
+
+/* ══════════════════════════════════════════
+   SECTION 2: LEFTMOST DERIVATION STEPPER
+══════════════════════════════════════════ */
+const LM_STEPS = [
+  { tokens:[{t:'E',type:'nt',hl:true}], rule:'Start: E (leftmost) is the only non-terminal', expanding:'E' },
+  { tokens:[{t:'T',type:'nt',hl:true},{t:"E′",type:'nt'},{t:'',type:''}], rule:'E → TE′ [expand leftmost E]', expanding:'T' },
+  { tokens:[{t:'F',type:'nt',hl:true},{t:"T′",type:'nt'},{t:"E′",type:'nt'}], rule:'T → FT′ [expand leftmost T]', expanding:'F' },
+  { tokens:[{t:'id',type:'t'},{t:"T′",type:'nt',hl:true},{t:"E′",type:'nt'}], rule:'F → id [expand leftmost F]', expanding:"T′" },
+  { tokens:[{t:'id',type:'t'},{t:"E′",type:'nt',hl:true}], rule:"T′ → ε [expand leftmost T′, disappears]", expanding:"E′" },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'T',type:'nt',hl:true},{t:"E′",type:'nt'}], rule:"E′ → +TE′ [expand leftmost E′]", expanding:'T' },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'F',type:'nt',hl:true},{t:"T′",type:'nt'},{t:"E′",type:'nt'}], rule:'T → FT′ [expand leftmost T]', expanding:'F' },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'id',type:'t'},{t:"T′",type:'nt',hl:true},{t:"E′",type:'nt'}], rule:'F → id [expand leftmost F]', expanding:"T′" },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'F',type:'nt',hl:true},{t:"T′",type:'nt'},{t:"E′",type:'nt'}], rule:"T′ → *FT′ [expand leftmost T′]", expanding:'F' },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'},{t:"T′",type:'nt',hl:true},{t:"E′",type:'nt'}], rule:'F → id [expand leftmost F]', expanding:"T′" },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'},{t:"E′",type:'nt',hl:true}], rule:"T′ → ε [expand leftmost T′]", expanding:"E′" },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'}], rule:"E′ → ε  ✓ Complete!", expanding:null, final:true },
+];
+
+function buildDerivHTML(tokens, hlClass) {
+  return tokens.filter(tok => tok.t !== '').map(tok => {
+    let cls = tok.type === 'nt' ? 'sym-nt-inline' : (tok.t === 'ε' ? 'sym-eps-inline' : 'sym-t-inline');
+    let extra = tok.hl ? ` ${hlClass}` : '';
+    return `<span class="${cls}${extra}">${tok.t}</span>`;
+  }).join(' ');
+}
+
+function makeDerivStepper(steps, prefix, hlClass, ruleStyle='') {
+  let step = 0;
+  let interval = null;
+  const total = steps.length - 1;
+
+  const currEl  = document.getElementById(`${prefix}-curr-str`);
+  const ruleEl  = document.getElementById(`${prefix}-rule-display`);
+  const stepEl  = document.getElementById(`${prefix}-step-info`);
+  const progEl  = document.getElementById(`${prefix}-prog`);
+  const logEl   = document.getElementById(`${prefix}-log`);
+
+  function update() {
+    const s = steps[step];
+    currEl.innerHTML = buildDerivHTML(s.tokens, hlClass);
+    ruleEl.textContent = s.rule;
+    ruleEl.style.visibility = 'visible';
+    if (ruleStyle) ruleEl.style.cssText += ruleStyle;
+    stepEl.textContent = `Step ${step} / ${total}`;
+    progEl.style.width = `${(step/total)*100}%`;
+
+    // Update log
+    const existing = logEl.querySelector(`[data-step="${step}"]`);
+    if (!existing) {
+      const row = document.createElement('div');
+      row.className = 'deriv-log-row active-log';
+      row.dataset.step = step;
+      row.innerHTML = `
+        <span class="deriv-log-num">${step}</span>
+        <span class="deriv-log-str">${buildDerivHTML(s.tokens.map(t => ({...t, hl:false})), '')}</span>
+        <span class="deriv-log-rule">${s.rule}</span>
+      `;
+      logEl.querySelectorAll('.deriv-log-row').forEach(r => r.classList.remove('active-log'));
+      logEl.appendChild(row);
+      logEl.scrollTop = logEl.scrollHeight;
+    } else {
+      logEl.querySelectorAll('.deriv-log-row').forEach(r => r.classList.remove('active-log'));
+      existing.classList.add('active-log');
+    }
+  }
+
+  document.getElementById(`${prefix}-prev`).addEventListener('click', () => {
+    if (step > 0) { step--; update(); }
+  });
+  document.getElementById(`${prefix}-next`).addEventListener('click', () => {
+    if (step < total) { step++; update(); }
+  });
+  document.getElementById(`${prefix}-reset`).addEventListener('click', () => {
+    clearInterval(interval); interval = null;
+    step = 0; logEl.innerHTML = ''; update();
+    document.getElementById(`${prefix}-play`).textContent = '▶ Play';
+  });
+  document.getElementById(`${prefix}-play`).addEventListener('click', function() {
+    if (interval) {
+      clearInterval(interval); interval = null;
+      this.textContent = '▶ Play';
+    } else {
+      this.textContent = '⏸ Pause';
+      interval = setInterval(() => {
+        if (step < total) { step++; update(); }
+        else {
+          clearInterval(interval); interval = null;
+          document.getElementById(`${prefix}-play`).textContent = '▶ Play';
+        }
+      }, 1100);
+    }
+  });
+
+  update(); // initial
+}
+
+makeDerivStepper(LM_STEPS, 'lm', 'deriv-expanding');
+
+
+/* ══════════════════════════════════════════
+   SECTION 3: RIGHTMOST DERIVATION STEPPER
+══════════════════════════════════════════ */
+const RM_STEPS = [
+  { tokens:[{t:'E',type:'nt',hl:true}], rule:'Start: E (rightmost = only) non-terminal' },
+  { tokens:[{t:'T',type:'nt'},{t:"E′",type:'nt',hl:true}], rule:"E → TE′ [expand rightmost E]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'T',type:'nt'},{t:"E′",type:'nt',hl:true}], rule:"E′ → +TE′ [expand rightmost E′]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'T',type:'nt',hl:false},{t:"E′",type:'nt',hl:true}], rule:"E′ → ... wait let's expand the rightmost T first" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'F',type:'nt'},{t:"T′",type:'nt',hl:true},{t:"E′",type:'nt'}], rule:"T → FT′ [expand rightmost T]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'F',type:'nt'},{t:'*',type:'t'},{t:'F',type:'nt'},{t:"T′",type:'nt',hl:true},{t:"E′",type:'nt'}], rule:"T′ → *FT′ [expand rightmost T′]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'F',type:'nt'},{t:'*',type:'t'},{t:'F',type:'nt'},{t:"E′",type:'nt',hl:false},{t:"T′",type:'nt',hl:true}], rule:"T′ → ε [expand rightmost T′]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'F',type:'nt'},{t:'*',type:'t'},{t:'F',type:'nt',hl:true},{t:"E′",type:'nt'}], rule:"F → id [expand rightmost F]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'F',type:'nt',hl:true},{t:'*',type:'t'},{t:'id',type:'t'},{t:"E′",type:'nt'}], rule:"F → id [expand rightmost remaining F]" },
+  { tokens:[{t:'T',type:'nt'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'},{t:"E′",type:'nt',hl:true}], rule:"E′ → ε [expand rightmost E′]" },
+  { tokens:[{t:'T',type:'nt',hl:true},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'}], rule:"T → FT′ [expand remaining T]" },
+  { tokens:[{t:'F',type:'nt',hl:true},{t:"T′",type:'nt'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'}], rule:"T → FT′ → further expand" },
+  { tokens:[{t:'id',type:'t'},{t:'+',type:'t'},{t:'id',type:'t'},{t:'*',type:'t'},{t:'id',type:'t'}], rule:"F→id, T′→ε  ✓ Complete!", final:true },
+];
+
+makeDerivStepper(RM_STEPS, 'rm', 'deriv-rightmost-hl', 'background:rgba(168,85,247,.1);border-color:rgba(168,85,247,.25);');
+
+
+/* ══════════════════════════════════════════
+   SECTION 4: LR TRACE TABLE
+══════════════════════════════════════════ */
+const LR_TRACE = [
+  { step:1, stack:'$ 0',                        input:'id + id * id $', action:'Shift id',       link:'Consume id → will reduce to F' },
+  { step:2, stack:'$ 0 id 5',                   input:'+ id * id $',    action:'Reduce F → id',  link:'Step 11 reversed: F → id' },
+  { step:3, stack:'$ 0 F 3',                    input:'+ id * id $',    action:'Reduce T′ → ε',  link:'Step 10 reversed: T′ → ε' },
+  { step:4, stack:'$ 0 T 2',                    input:'+ id * id $',    action:'Reduce T → FT′', link:'Step 9 reversed: T → FT′' },
+  { step:5, stack:'$ 0 T 2',                    input:'+ id * id $',    action:'Shift +',         link:'Consume + terminal' },
+  { step:6, stack:'$ 0 T 2 + 6',                input:'id * id $',      action:'Shift id',        link:'Consume second id' },
+  { step:7, stack:'$ 0 T 2 + 6 id 5',           input:'* id $',         action:'Reduce F → id',   link:'Step 8 reversed: F → id' },
+  { step:8, stack:'$ 0 T 2 + 6 F 3',            input:'* id $',         action:'Shift *',          link:'Consume * terminal' },
+  { step:9, stack:'$ 0 T 2 + 6 F 3 * 7',        input:'id $',           action:'Shift id',         link:'Consume third id' },
+  { step:10,stack:'$ 0 T 2 + 6 F 3 * 7 id 5',  input:'$',              action:'Reduce F → id',    link:'Step 7 reversed: F → id' },
+  { step:11,stack:'$ 0 T 2 + 6 T 9',            input:'$',              action:'Reduce T′/T/E → …',link:'Steps 4–1 reversed → Accept' },
+];
+
+const tbody = document.getElementById('lr-trace-body');
+LR_TRACE.forEach(row => {
+  const isShift  = row.action.startsWith('Shift');
+  const isReduce = row.action.startsWith('Reduce');
+  const isAccept = row.action.includes('Accept');
+  const cls = isShift ? 'cell-shift' : isReduce ? 'cell-reduce' : isAccept ? 'cell-accept' : '';
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td style="text-align:center;color:var(--text-muted);">${row.step}</td>
+    <td><code style="font-size:.8rem;">${row.stack}</code></td>
+    <td><code style="font-size:.8rem;color:#86efac;">${row.input}</code></td>
+    <td class="${cls}" style="font-weight:600;">${row.action}</td>
+    <td style="font-size:.8rem;color:var(--text-muted);">${row.link}</td>
+  `;
+  tbody.appendChild(tr);
+});
+
+
+/* ══════════════════════════════════════════
+   SECTION 4: LINK HIGHLIGHTING BUTTON
+══════════════════════════════════════════ */
+let highlightActive = false;
+document.getElementById('link-highlight').addEventListener('click', function() {
+  highlightActive = !highlightActive;
+  const derivRows = document.querySelectorAll('.compare-col.rightmost .compare-row');
+  const lrRows    = document.querySelectorAll('.compare-col.lr-parser .compare-row');
+
+  if (highlightActive) {
+    this.textContent = '✨ Clear Highlights';
+    this.style.background = '#a855f7';
+    // Highlight matching rows with pairs (derivation step 11↔lr row 1, etc.)
+    const pairs = [[11,0],[10,1],[9,2],[8,3],[7,4],[6,5],[5,6],[4,7],[3,8],[2,9],[1,10]];
+    pairs.forEach(([di, li], i) => {
+      const color = `hsl(${i * 33}, 70%, 50%)`;
+      if (derivRows[di]) {
+        derivRows[di].style.background = `hsl(${i*33},60%,15%)`;
+        derivRows[di].style.border = `1px solid hsl(${i*33},60%,40%)`;
+        derivRows[di].style.borderRadius = '6px';
+      }
+      if (lrRows[li]) {
+        lrRows[li].style.background = `hsl(${i*33},60%,15%)`;
+        lrRows[li].style.border = `1px solid hsl(${i*33},60%,40%)`;
+        lrRows[li].style.borderRadius = '6px';
+      }
+    });
+  } else {
+    this.textContent = '✨ Highlight Connections';
+    this.style.background = '#6c63ff';
+    document.querySelectorAll('.compare-row').forEach(r => {
+      r.style.background = '';
+      r.style.border = '';
+    });
+  }
+});
+</script>
+</body>
+</html>

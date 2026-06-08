@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How Parsing Thinks — Compiler Construction</title>
+  <meta name="description" content="Top-down vs bottom-up parsing intuition.">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+    }
+    
+    .demo-panel {
+      background: var(--code-bg);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .tree-view {
+      flex-grow: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 200px;
+      margin-bottom: 24px;
+      position: relative;
+    }
+
+    .tree-node {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--surface-2);
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: absolute;
+      transition: all 0.4s var(--ease);
+      opacity: 0;
+      transform: scale(0.5);
+    }
+    .tree-node.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .tree-node.nt { color: #93c5fd; border-color: rgba(147,197,253,0.3); }
+    .tree-node.t { color: #86efac; border-color: rgba(134,239,172,0.3); }
+    .tree-node.highlight { box-shadow: 0 0 0 4px var(--primary-glow); border-color: var(--primary); }
+
+    .tree-edge {
+      position: absolute;
+      background: var(--border-2);
+      transform-origin: top center;
+      transition: all 0.4s var(--ease);
+      opacity: 0;
+      width: 2px;
+      z-index: 0;
+    }
+    .tree-edge.visible {
+      opacity: 1;
+    }
+
+    .status-text {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      text-align: center;
+      min-height: 48px;
+    }
+
+    /* Stack & Input for Bottom-Up */
+    .bu-state {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    .stack-panel, .input-panel {
+      flex: 1;
+      background: var(--surface-2);
+      border: 1px solid var(--border-2);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+    }
+    .panel-title {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+    .sym { display: inline-block; padding: 2px 6px; border-radius: 4px; margin-right: 4px; }
+    .sym.nt { background: rgba(147,197,253,0.1); color: #93c5fd; }
+    .sym.t { background: rgba(134,239,172,0.1); color: #86efac; }
+    
+    @media (max-width: 768px) {
+      .comparison-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<nav class="navbar">
+  <div class="navbar-inner">
+    <a href="index.html" class="nav-brand">CC Visual</a>
+    <a href="index.html" class="nav-link">1. Intro</a>
+    <a href="how-parsing-thinks.html" class="nav-link active">2. Parsing Thinking</a>
+    <a href="cfg.html" class="nav-link">3. CFG</a>
+    <a href="derivations.html" class="nav-link">4. Derivations</a>
+    <a href="recursive-descent.html" class="nav-link">5. Recursive Descent</a>
+    <a href="ll1.html" class="nav-link">6. LL(1)</a>
+    <a href="lr0.html" class="nav-link">7. LR(0)</a>
+    <a href="slr.html" class="nav-link">8. SLR</a>
+    <a href="clr.html" class="nav-link">9. CLR</a>
+    <a href="lalr.html" class="nav-link">10. LALR</a>
+    <a href="comparison.html" class="nav-link">11. Comparison</a>
+    <a href="practice.html" class="nav-link">12. Practice</a>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+  <section class="page-hero">
+    <div class="page-badge">Fundamentals</div>
+    <h1>How Parsing Actually Thinks</h1>
+    <p>Before diving into formal grammar and algorithms, you must understand the two fundamentally different ways to approach parsing.</p>
+  </section>
+
+  <section class="section container">
+    <div class="why-banner" style="background: var(--surface-2); border-color: var(--primary);">
+      <h3 style="color: var(--primary);">Why This Page Exists</h3>
+      <p>This is the #1 confusion-clearer for parsing students. Textbooks often jump straight into FIRST/FOLLOW sets and DFA states. But every parser is just answering one of two questions:<br>
+      <strong>Top-Down:</strong> "Which rule should I predict?"<br>
+      <strong>Bottom-Up:</strong> "When should I reduce this back to a rule?"</p>
+    </div>
+
+    <div class="comparison-grid">
+      <!-- TOP-DOWN PANEL -->
+      <div class="demo-panel">
+        <h3 class="mb-2">Top-Down Thinking</h3>
+        <p class="text-sm text-dim mb-4">Start from Start Symbol S, predict productions, generate the string.</p>
+        
+        <div class="grammar-box mb-4" style="padding: 12px; font-size: 0.8rem;">
+          <span class="nt">S</span> <span class="arrow">→</span> <span class="nt">A</span> <span class="nt">B</span><br>
+          <span class="nt">A</span> <span class="arrow">→</span> <span class="t">a</span><br>
+          <span class="nt">B</span> <span class="arrow">→</span> <span class="t">b</span>
+        </div>
+
+        <div class="tree-view" id="td-tree">
+          <!-- JS will insert nodes here -->
+        </div>
+        
+        <div class="status-text" id="td-status">Press Next to start</div>
+        <div id="td-controls" class="anim-controls" style="justify-content: center; background: transparent; border: none; padding: 0;"></div>
+      </div>
+
+      <!-- BOTTOM-UP PANEL -->
+      <div class="demo-panel">
+        <h3 class="mb-2">Bottom-Up Thinking</h3>
+        <p class="text-sm text-dim mb-4">Input: 'ab', reduce backwards to S.</p>
+        
+        <div class="grammar-box mb-4" style="padding: 12px; font-size: 0.8rem;">
+          <span class="nt">S</span> <span class="arrow">→</span> <span class="nt">A</span> <span class="nt">B</span><br>
+          <span class="nt">A</span> <span class="arrow">→</span> <span class="t">a</span><br>
+          <span class="nt">B</span> <span class="arrow">→</span> <span class="t">b</span>
+        </div>
+
+        <div class="bu-state">
+          <div class="stack-panel">
+            <div class="panel-title">Stack</div>
+            <div id="bu-stack"></div>
+          </div>
+          <div class="input-panel">
+            <div class="panel-title">Input</div>
+            <div id="bu-input">a b</div>
+          </div>
+        </div>
+
+        <div class="tree-view" id="bu-tree" style="min-height: 120px;">
+          <!-- JS will insert nodes here -->
+        </div>
+
+        <div class="status-text" id="bu-status">Press Next to start</div>
+        <div id="bu-controls" class="anim-controls" style="justify-content: center; background: transparent; border: none; padding: 0;"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section container">
+    <div class="section-header text-center">
+      <h2>Summary Comparison</h2>
+    </div>
+    <div class="cmp-table-wrap">
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Top-Down</th>
+            <th>Bottom-Up</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Starts from</td>
+            <td>Start symbol <span class="sym nt">S</span></td>
+            <td>Input tokens</td>
+          </tr>
+          <tr>
+            <td>Strategy</td>
+            <td>Predict & expand</td>
+            <td>Shift & reduce</td>
+          </tr>
+          <tr>
+            <td>Key Question</td>
+            <td>Which production to apply next?</td>
+            <td>When to reduce the stack?</td>
+          </tr>
+          <tr>
+            <td>Parsers</td>
+            <td>LL(1), Recursive Descent</td>
+            <td>LR(0), SLR, CLR, LALR</td>
+          </tr>
+          <tr>
+            <td>Direction</td>
+            <td>Left→Right, builds downward</td>
+            <td>Left→Right, builds upward</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="info-box tip mt-8" style="justify-content: center; text-align: center; font-size: 1.1rem; padding: 24px;">
+      <div>
+        <strong style="color: var(--shift); display: block; margin-bottom: 8px;">The Key Insight</strong>
+        Every parser you will learn is just a systematic way of answering ONE question: which rule to apply, and when.
+      </div>
+    </div>
+  </section>
+
+  <div class="page-nav container">
+    <a href="index.html" class="page-nav-btn">
+      <div class="pnb-icon">◀</div>
+      <div style="text-align: right;">
+        <div class="pnb-dir">Prev</div>
+        <div class="pnb-title">Introduction</div>
+      </div>
+    </a>
+    <a href="cfg.html" class="page-nav-btn">
+      <div>
+        <div class="pnb-dir">Next</div>
+        <div class="pnb-title">CFG Fundamentals</div>
+      </div>
+      <div class="pnb-icon">▶</div>
+    </a>
+  </div>
+</div>
+
+<script src="js/utils.js"></script>
+<script>
+  // Top-Down Animation
+  const tdTree = document.getElementById('td-tree');
+  
+  // Nodes setup
+  const sNode = document.createElement('div'); sNode.className = 'tree-node nt'; sNode.textContent = 'S'; sNode.style.top = '10px'; sNode.style.left = '50%'; sNode.style.marginLeft = '-20px';
+  const aNode = document.createElement('div'); aNode.className = 'tree-node nt'; aNode.textContent = 'A'; aNode.style.top = '80px'; aNode.style.left = '30%'; aNode.style.marginLeft = '-20px';
+  const bNode = document.createElement('div'); bNode.className = 'tree-node nt'; bNode.textContent = 'B'; bNode.style.top = '80px'; aNode.style.left = '30%'; bNode.style.left = '70%'; bNode.style.marginLeft = '-20px';
+  const taNode = document.createElement('div'); taNode.className = 'tree-node t'; taNode.textContent = 'a'; taNode.style.top = '150px'; taNode.style.left = '30%'; taNode.style.marginLeft = '-20px';
+  const tbNode = document.createElement('div'); tbNode.className = 'tree-node t'; tbNode.textContent = 'b'; tbNode.style.top = '150px'; tbNode.style.left = '70%'; tbNode.style.marginLeft = '-20px';
+  
+  const edgeSA = document.createElement('div'); edgeSA.className = 'tree-edge'; edgeSA.style.top = '30px'; edgeSA.style.left = '50%'; edgeSA.style.height = '60px'; edgeSA.style.transform = 'rotate(25deg)';
+  const edgeSB = document.createElement('div'); edgeSB.className = 'tree-edge'; edgeSB.style.top = '30px'; edgeSB.style.left = '50%'; edgeSB.style.height = '60px'; edgeSB.style.transform = 'rotate(-25deg)';
+  const edgeAa = document.createElement('div'); edgeAa.className = 'tree-edge'; edgeAa.style.top = '100px'; edgeAa.style.left = '30%'; edgeAa.style.height = '50px';
+  const edgeBb = document.createElement('div'); edgeBb.className = 'tree-edge'; edgeBb.style.top = '100px'; edgeBb.style.left = '70%'; edgeBb.style.height = '50px';
+
+  [edgeSA, edgeSB, edgeAa, edgeBb, sNode, aNode, bNode, taNode, tbNode].forEach(el => tdTree.appendChild(el));
+
+  const tdSteps = [
+    { nodes: [], edges: [], msg: "Ready to parse." },
+    { nodes: [sNode], edges: [], msg: "Step 1: Start with S. We predict what production to use." },
+    { nodes: [sNode, aNode, bNode], edges: [edgeSA, edgeSB], msg: "Step 2: Apply S → AB." },
+    { nodes: [sNode, aNode, bNode, taNode], edges: [edgeSA, edgeSB, edgeAa], msg: "Step 3: Apply A → a." },
+    { nodes: [sNode, aNode, bNode, taNode, tbNode], edges: [edgeSA, edgeSB, edgeAa, edgeBb], msg: "Step 4: Apply B → b." },
+    { nodes: [sNode, aNode, bNode, taNode, tbNode], edges: [edgeSA, edgeSB, edgeAa, edgeBb], msg: "Step 5: String 'ab' generated! ✓", done: true }
+  ];
+
+  const tdStatus = document.getElementById('td-status');
+  document.getElementById('td-controls').innerHTML = buildControlsHTML('td-');
+
+  const tdAnim = new StepAnimator(tdSteps, (step) => {
+    [sNode, aNode, bNode, taNode, tbNode].forEach(n => n.classList.remove('visible', 'highlight'));
+    [edgeSA, edgeSB, edgeAa, edgeBb].forEach(e => e.classList.remove('visible'));
+    
+    step.nodes.forEach(n => n.classList.add('visible'));
+    step.edges.forEach(e => e.classList.add('visible'));
+    
+    if (step.nodes.length > 0 && !step.done) {
+      step.nodes[step.nodes.length-1].classList.add('highlight');
+    }
+    
+    tdStatus.textContent = step.msg;
+  });
+
+  tdAnim.attachControls({
+    prevBtn: document.getElementById('td-prev'),
+    nextBtn: document.getElementById('td-next'),
+    resetBtn: document.getElementById('td-reset'),
+    playBtn: document.getElementById('td-play'),
+    counter: document.getElementById('td-counter'),
+    speedSelect: document.getElementById('td-speed')
+  });
+
+  // Bottom-Up Animation
+  const buStack = document.getElementById('bu-stack');
+  const buInput = document.getElementById('bu-input');
+  const buTree = document.getElementById('bu-tree');
+
+  const bsNode = document.createElement('div'); bsNode.className = 'tree-node nt'; bsNode.textContent = 'S'; bsNode.style.top = '10px'; bsNode.style.left = '50%'; bsNode.style.marginLeft = '-20px';
+  const baNode = document.createElement('div'); baNode.className = 'tree-node nt'; baNode.textContent = 'A'; baNode.style.top = '80px'; baNode.style.left = '30%'; baNode.style.marginLeft = '-20px';
+  const bbNode = document.createElement('div'); bbNode.className = 'tree-node nt'; bbNode.textContent = 'B'; bbNode.style.top = '80px'; bbNode.style.left = '70%'; bbNode.style.marginLeft = '-20px';
+  const btaNode = document.createElement('div'); btaNode.className = 'tree-node t'; btaNode.textContent = 'a'; btaNode.style.top = '150px'; btaNode.style.left = '30%'; btaNode.style.marginLeft = '-20px';
+  const btbNode = document.createElement('div'); btbNode.className = 'tree-node t'; btbNode.textContent = 'b'; btbNode.style.top = '150px'; btbNode.style.left = '70%'; btbNode.style.marginLeft = '-20px';
+
+  const bedgeSA = document.createElement('div'); bedgeSA.className = 'tree-edge'; bedgeSA.style.top = '30px'; bedgeSA.style.left = '50%'; bedgeSA.style.height = '60px'; bedgeSA.style.transform = 'rotate(25deg)';
+  const bedgeSB = document.createElement('div'); bedgeSB.className = 'tree-edge'; bedgeSB.style.top = '30px'; bedgeSB.style.left = '50%'; bedgeSB.style.height = '60px'; bedgeSB.style.transform = 'rotate(-25deg)';
+  const bedgeAa = document.createElement('div'); bedgeAa.className = 'tree-edge'; bedgeAa.style.top = '100px'; bedgeAa.style.left = '30%'; bedgeAa.style.height = '50px';
+  const bedgeBb = document.createElement('div'); bedgeBb.className = 'tree-edge'; bedgeBb.style.top = '100px'; bedgeBb.style.left = '70%'; bedgeBb.style.height = '50px';
+
+  [bedgeSA, bedgeSB, bedgeAa, bedgeBb, bsNode, baNode, bbNode, btaNode, btbNode].forEach(el => buTree.appendChild(el));
+
+  const buSteps = [
+    { stack: "", input: "a b", nodes: [], edges: [], msg: "Ready to parse." },
+    { stack: "<span class='sym t'>a</span>", input: "b", nodes: [btaNode], edges: [], msg: "Step 1: Shift token 'a'." },
+    { stack: "<span class='sym nt'>A</span>", input: "b", nodes: [btaNode, baNode], edges: [bedgeAa], msg: "Step 2: Reduce a → A." },
+    { stack: "<span class='sym nt'>A</span> <span class='sym t'>b</span>", input: "", nodes: [btaNode, baNode, btbNode], edges: [bedgeAa], msg: "Step 3: Shift token 'b'." },
+    { stack: "<span class='sym nt'>A</span> <span class='sym nt'>B</span>", input: "", nodes: [btaNode, baNode, btbNode, bbNode], edges: [bedgeAa, bedgeBb], msg: "Step 4: Reduce b → B." },
+    { stack: "<span class='sym nt'>S</span>", input: "", nodes: [btaNode, baNode, btbNode, bbNode, bsNode], edges: [bedgeAa, bedgeBb, bedgeSA, bedgeSB], msg: "Step 5: Reduce AB → S." },
+    { stack: "<span class='sym nt'>S</span>", input: "", nodes: [btaNode, baNode, btbNode, bbNode, bsNode], edges: [bedgeAa, bedgeBb, bedgeSA, bedgeSB], msg: "Step 6: Accept! ✓", done: true }
+  ];
+
+  const buStatus = document.getElementById('bu-status');
+  document.getElementById('bu-controls').innerHTML = buildControlsHTML('bu-');
+
+  const buAnim = new StepAnimator(buSteps, (step) => {
+    buStack.innerHTML = step.stack;
+    buInput.innerHTML = step.input;
+    
+    [bsNode, baNode, bbNode, btaNode, btbNode].forEach(n => n.classList.remove('visible', 'highlight'));
+    [bedgeSA, bedgeSB, bedgeAa, bedgeBb].forEach(e => e.classList.remove('visible'));
+    
+    step.nodes.forEach(n => n.classList.add('visible'));
+    step.edges.forEach(e => e.classList.add('visible'));
+    
+    if (step.nodes.length > 0 && !step.done) {
+      step.nodes[step.nodes.length-1].classList.add('highlight');
+    }
+
+    buStatus.textContent = step.msg;
+  });
+
+  buAnim.attachControls({
+    prevBtn: document.getElementById('bu-prev'),
+    nextBtn: document.getElementById('bu-next'),
+    resetBtn: document.getElementById('bu-reset'),
+    playBtn: document.getElementById('bu-play'),
+    counter: document.getElementById('bu-counter'),
+    speedSelect: document.getElementById('bu-speed')
+  });
+
+</script>
+</body>
+</html>
